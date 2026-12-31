@@ -1,0 +1,70 @@
+{
+    "name":  "yeek",
+    "version":  "0.1.0",
+    "private":  true,
+    "description":  "Yeek - local Minecraft server manager and launcher",
+    "main":  "out/main/main.js",
+    "scripts":  {
+                    "predev":  "node ensure-deps.cjs",
+                    "dev":  "electron-vite dev",
+                    "pretypecheck":  "node ensure-deps.cjs",
+                    "typecheck":  "tsc --noEmit -p tsconfig.node.json \u0026\u0026 tsc --noEmit -p tsconfig.web.json",
+                    "prebuild":  "node ensure-deps.cjs \u0026\u0026 node clean-build.cjs",
+                    "build":  "npm run typecheck \u0026\u0026 electron-vite build",
+                    "prepackage:win":  "node ensure-deps.cjs",
+                    "package:win":  "npm run build \u0026\u0026 electron-builder --win nsis --x64",
+                    "preview":  "electron-vite preview",
+                    "postbuild":  "node verify-build.cjs"
+                },
+    "dependencies":  {
+                         "lucide-react":  "^0.468.0",
+                         "react":  "^18.3.1",
+                         "react-dom":  "^18.3.1"
+                     },
+    "devDependencies":  {
+                            "@types/js-yaml":  "^4.0.9",
+                            "@types/node":  "^22.10.2",
+                            "@types/react":  "^18.3.18",
+                            "@types/react-dom":  "^18.3.5",
+                            "@vitejs/plugin-react":  "^4.3.4",
+                            "electron":  "^33.2.1",
+                            "electron-builder":  "^25.1.8",
+                            "electron-vite":  "^3.0.0",
+                            "js-yaml":  "^5.6.2",
+                            "smol-toml":  "^1.9.1",
+                            "typescript":  "^5.7.2",
+                            "vite":  "^6.0.5"
+                        },
+    "build":  {
+                  "appId":  "dev.yeek.launcher",
+                  "productName":  "Yeek",
+                  "directories":  {
+                                      "output":  "release"
+                                  },
+                  "files":  [
+                                "out/main/**/*",
+                                "out/preload/**/*",
+                                "out/renderer/**/*"
+                            ],
+                  "win":  {
+                              "target":  [
+                                             {
+                                                 "target":  "nsis",
+                                                 "arch":  [
+                                                              "x64"
+                                                          ]
+                                             }
+                                         ]
+                          },
+                  "nsis":  {
+                               "oneClick":  false,
+                               "allowToChangeInstallationDirectory":  true,
+                               "createDesktopShortcut":  true
+                           },
+                  "extraMetadata":  {
+                                        "main":  "out/main/main.js"
+                                    },
+                  "asar":  true
+              },
+    "author":  "Yeek"
+}

@@ -18,7 +18,7 @@ The installer is currently unsigned. Windows may show an unknown-publisher notic
 
 `BUILD.bat` checks Node.js 20+ and npm, tries winget when needed, then falls back to a per-user portable Node.js 22 LTS download. It installs project and development dependencies, runs TypeScript checks, builds Yeek, packages the x64 installer, and checks the resulting files. Internet access is needed when a runtime or package is missing.
 
-After the GitHub repository is initialized, pushes to `main` also build an installer in GitHub Actions. Open the latest **Yeek Windows build** workflow run and download its `Yeek-Windows-Setup-...` artifact.
+After the GitHub repository is initialized, pushes to `main` also build an installer in GitHub Actions. Open the latest **Yeek Windows build** workflow run and download its `Yeek-Windows-Setup-...` artifact. Tagged or manually published releases attach `Yeek Setup 0.1.0.exe` directly to the GitHub Release; the source repository retains `BUILD.bat` for rebuilding.
 
 See [BUILD_INSTRUCTIONS.md](BUILD_INSTRUCTIONS.md) and [IMPLEMENTATION_STATUS.md](IMPLEMENTATION_STATUS.md) for details and test limits.
 
@@ -33,4 +33,5 @@ npm run package:win
 ```
 
 Yeek stores server files, settings, logs, Java runtimes, and backups under Electron's per-user application data folder.
+
 

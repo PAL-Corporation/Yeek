@@ -1,0 +1,80 @@
+name: Yeek Windows build
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      publish_release:
+        description: Publish the Windows setup installer as a GitHub Release
+        required: true
+        type: boolean
+        default: false
+permissions:
+  contents: write
+jobs:
+  windows-installer:
+    runs-on: windows-latest
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - name: Install locked dependencies
+        run: npm ci
+      - name: Check types
+        run: npm run typecheck
+      - name: Build Windows installer
+        run: npm run package:win
+      - name: Upload installer for testing
+        uses: actions/upload-artifact@v4
+        with:
+          name: Yeek-Windows-Setup-${{ github.sha }}
+          path: release/Yeek Setup 0.1.0.exe
+          if-no-files-found: error
+          retention-days: 30
+      - name: Publish direct setup download for a tagged or manual release
+        if: startsWith(github.ref, 'refs/tags/v') || inputs.publish_release
+        uses: actions/github-script@v7
+        with:
+          script: |
+            const fs = require('fs')
+            const version = require('./package.json').version
+            const tag = context.ref.startsWith('refs/tags/v') ? context.ref.slice('refs/tags/'.length) : `v${version}`
+            const assetName = `Yeek Setup ${version}.exe`
+            const owner = context.repo.owner
+            const repo = context.repo.repo
+            const { data: releases } = await github.rest.repos.listReleases({ owner, repo, per_page: 100 })
+            let release = releases.find(item => item.tag_name === tag)
+            if (!release) {
+              const { data } = await github.rest.repos.createRelease({
+                owner,
+                repo,
+                tag_name: tag,
+                target_commitish: context.sha,
+                name: `Yeek ${tag}`,
+                draft: false,
+                prerelease: tag.includes('-')
+              })
+              release = data
+            }
+            const oldAsset = release.assets.find(item => item.name === assetName)
+            if (oldAsset) await github.rest.repos.deleteReleaseAsset({ owner, repo, asset_id: oldAsset.id })
+            const file = `release/${assetName}`
+            await github.rest.repos.uploadReleaseAsset({
+              owner,
+              repo,
+              release_id: release.id,
+              name: assetName,
+              data: fs.createReadStream(file),
+              headers: {
+                'content-type': 'application/vnd.microsoft.portable-executable',
+                'content-length': fs.statSync(file).size
+              }
+            })
+

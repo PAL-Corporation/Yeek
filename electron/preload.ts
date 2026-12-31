@@ -1,0 +1,27 @@
+import { contextBridge, ipcRenderer, webUtils } from 'electron'
+contextBridge.exposeInMainWorld('yeekAPI', {
+ window:{minimize:()=>ipcRenderer.send('window:minimize'),toggleMaximize:()=>ipcRenderer.send('window:toggle-maximize'),close:()=>ipcRenderer.send('window:close')},
+ listServers:()=>ipcRenderer.invoke('server:list'),versions:(sw:string)=>ipcRenderer.invoke('server:versions',sw),
+ createServer:(v:unknown)=>ipcRenderer.invoke('server:create',v),updateServer:(id:string,p:unknown)=>ipcRenderer.invoke('server:update',id,p),
+ installServer:(id:string)=>ipcRenderer.invoke('server:install',id),acceptEula:(id:string,v:boolean)=>ipcRenderer.invoke('server:acceptEula',id,v),
+ deleteServer:(id:string)=>ipcRenderer.invoke('server:delete',id),startServer:(id:string)=>ipcRenderer.invoke('server:start',id),
+ stopServer:(id:string)=>ipcRenderer.invoke('server:stop',id),killServer:(id:string)=>ipcRenderer.invoke('server:kill',id),
+ restartServer:(id:string)=>ipcRenderer.invoke('server:restart',id),sendCommand:(id:string,c:string)=>ipcRenderer.invoke('server:command',id,c),
+ startStats:(id:string)=>ipcRenderer.invoke('server:statsStart',id),properties:(id:string)=>ipcRenderer.invoke('server:properties',id),
+ setProperty:(id:string,k:string,v:string)=>ipcRenderer.invoke('server:setProperty',id,k,v),
+ listFiles:(id:string,f:string)=>ipcRenderer.invoke('server:files',id,f),readFile:(id:string,p:string)=>ipcRenderer.invoke('server:fileRead',id,p),
+ saveFile:(id:string,p:string,t:string)=>ipcRenderer.invoke('server:fileSave',id,p,t),
+ renameFile:(id:string,p:string,n:string)=>ipcRenderer.invoke('server:fileRename',id,p,n),deleteFile:(id:string,p:string)=>ipcRenderer.invoke('server:fileDelete',id,p),
+ createFolder:(id:string,f:string,n:string)=>ipcRenderer.invoke('server:fileMkdir',id,f,n),
+ uploadFiles:(id:string,f:string,files:File[])=>ipcRenderer.invoke('server:fileUpload',id,f,files.map(x=>webUtils.getPathForFile(x))),
+ downloadFile:(id:string,p:string)=>ipcRenderer.invoke('server:fileDownload',id,p),
+ searchModrinth:(q:string,mc:string,sw:string,k:string)=>ipcRenderer.invoke('modrinth:search',q,mc,sw,k),
+ modrinthVersions:(p:string,mc:string,sw:string,k:string)=>ipcRenderer.invoke('modrinth:versions',p,mc,sw,k),
+ installModrinth:(id:string,p:string,v?:string)=>ipcRenderer.invoke('modrinth:install',id,p,v),
+ removeModrinth:(id:string,f:string)=>ipcRenderer.invoke('modrinth:remove',id,f),
+ installModpack:(id:string,p:string,v?:string)=>ipcRenderer.invoke('modrinth:modpack',id,p,v),
+ listBackups:(id:string)=>ipcRenderer.invoke('backup:list',id),createBackup:(id:string,a=false)=>ipcRenderer.invoke('backup:create',id,a),
+ renameBackup:(id:string,b:string,n:string)=>ipcRenderer.invoke('backup:rename',id,b,n),
+ deleteBackup:(id:string,b:string)=>ipcRenderer.invoke('backup:delete',id,b),restoreBackup:(id:string,b:string)=>ipcRenderer.invoke('backup:restore',id,b),
+ onEvent:(callback:(event:unknown)=>void)=>{const listener=(_:Electron.IpcRendererEvent,event:unknown)=>callback(event);ipcRenderer.on('yeek:event',listener);return()=>ipcRenderer.removeListener('yeek:event',listener)}
+})
