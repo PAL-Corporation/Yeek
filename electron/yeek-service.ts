@@ -8,7 +8,7 @@ import { Readable, Transform } from 'node:stream'
 import { pipeline } from 'node:stream/promises'
 
 type Software = 'Paper' | 'Fabric' | 'Vanilla' | 'Forge' | 'NeoForge'
-type Server = { id:string; name:string; software:Software; minecraftVersion:string; initialMemory:number; maxMemory:number; eulaAccepted:boolean; createdAt:string; installed:boolean; installedVersion?:string; backupHours:number }
+type Server = { id:string; name:string; software:Software; minecraftVersion:string; initialMemory:number; maxMemory:number; eulaAccepted:boolean; createdAt:string; installed:boolean; installedVersion?:string; backupHours:number; favorite:boolean }
 type PublicServer = Server & { status:'Offline'|'Online'; directory:string; pid?:number }
 type Backup = { id:string; serverId:string; name:string; file:string; createdAt:string; size:number; automatic:boolean }
 type ModVersion = { id:string; name:string; version_number:string; game_versions:string[]; loaders:string[]; files:Array<{url:string;filename:string;primary:boolean;hashes?:Record<string,string>}>; dependencies?:Array<{project_id?:string;version_id?:string;dependency_type:string}> }
@@ -46,7 +46,7 @@ class YeekService{
   private on(ch:string,fn:(...a:any[])=>any){ipcMain.handle(ch,async(...a)=>{try{return await fn(...a)}catch(e){const message=e instanceof Error?e.message:String(e);this.emit({type:'error',message});throw new Error(message)}})}
   async register(){
     await Promise.all([this.root,this.backupsRoot,this.javaRoot].map(x=>fs.mkdir(x,{recursive:true})))
-    try{this.servers=JSON.parse(await fs.readFile(join(this.root,'index.json'),'utf8'))}catch{this.servers=[]}
+    try{this.servers=(JSON.parse(await fs.readFile(join(this.root,'index.json'),'utf8')) as Server[]).map(s=>({...s,favorite:Boolean(s.favorite)}))}catch{this.servers=[]}
     for(const s of this.servers)this.schedule(s)
     this.on('server:list',()=>this.list());this.on('server:versions',(_e,sw:Software)=>this.versions(sw))
     this.on('server:create',(_e,input:any)=>this.create(input));this.on('server:update',(_e,id:string,p:any)=>this.update(id,p))
@@ -89,7 +89,7 @@ class YeekService{
     if(!/^\d+\.\d+(?:\.\d+)?$/.test(input.minecraftVersion||''))throw new Error('Choose a Minecraft version.')
     if(input.software==='NeoForge'&&Number(input.minecraftVersion.split('.')[1])<20)throw new Error('NeoForge does not support this version.')
     const start=Math.max(1,Math.min(64,Number(input.initialMemory)||2))
-    const s:Server={id:randomUUID(),name:clean(input.name),software:input.software,minecraftVersion:input.minecraftVersion,initialMemory:start,maxMemory:Math.max(start,Math.min(64,Number(input.maxMemory)||4)),eulaAccepted:Boolean(input.eulaAccepted),createdAt:new Date().toISOString(),installed:false,backupHours:0}
+    const s:Server={id:randomUUID(),name:clean(input.name),software:input.software,minecraftVersion:input.minecraftVersion,initialMemory:start,maxMemory:Math.max(start,Math.min(64,Number(input.maxMemory)||4)),eulaAccepted:Boolean(input.eulaAccepted),createdAt:new Date().toISOString(),installed:false,backupHours:0,favorite:false}
     this.servers.unshift(s);await fs.mkdir(this.dir(s.id),{recursive:true})
     await fs.writeFile(join(this.dir(s.id),'eula.txt'),'eula='+s.eulaAccepted+'\n','utf8')
     await fs.writeFile(join(this.dir(s.id),'server.properties'),'server-port=25565\nmax-players=20\nonline-mode=true\ndifficulty=normal\ngamemode=survival\nview-distance=10\nsimulation-distance=10\npvp=true\nallow-flight=false\nspawn-protection=16\nmotd=A Minecraft Server powered by Yeek\n','utf8')
@@ -149,8 +149,8 @@ class YeekService{
     s.installedVersion=s.software+' '+build;await fs.rm(installer,{force:true})
   }
   private async acceptEula(id:string,yes:boolean){const s=this.get(id);s.eulaAccepted=Boolean(yes);await fs.writeFile(join(this.dir(id),'eula.txt'),'eula='+s.eulaAccepted+'\n','utf8');await this.persist();return this.public(s)}
-  private async update(id:string,p:any){const s=this.get(id);if(p.name!==undefined)s.name=clean(p.name);if(p.initialMemory!==undefined)s.initialMemory=Math.max(1,Math.min(64,Number(p.initialMemory)||1));if(p.maxMemory!==undefined)s.maxMemory=Math.max(s.initialMemory,Math.min(64,Number(p.maxMemory)||s.initialMemory));if(p.backupHours!==undefined)s.backupHours=Math.max(0,Math.min(168,Number(p.backupHours)||0));await this.persist();this.schedule(s);this.emit({type:'servers',servers:this.list()});return this.public(s)}
-  private async deleteServer(id:string){this.get(id);await this.stop(id,true).catch(()=>{});this.servers=this.servers.filter(x=>x.id!==id);await Promise.all([fs.rm(this.dir(id),{recursive:true,force:true}),fs.rm(join(this.backupsRoot,id),{recursive:true,force:true})]);const a=this.schedulers.get(id),b=this.statTimers.get(id);if(a)clearInterval(a);if(b)clearInterval(b);this.schedulers.delete(id);this.statTimers.delete(id);await this.persist();this.emit({type:'servers',servers:this.list()})}
+  private async update(id:string,p:any){const s=this.get(id);if(p.name!==undefined)s.name=clean(p.name);if(p.initialMemory!==undefined)s.initialMemory=Math.max(1,Math.min(64,Number(p.initialMemory)||1));if(p.maxMemory!==undefined)s.maxMemory=Math.max(s.initialMemory,Math.min(64,Number(p.maxMemory)||s.initialMemory));if(p.backupHours!==undefined)s.backupHours=Math.max(0,Math.min(168,Number(p.backupHours)||0));if(p.favorite!==undefined)s.favorite=Boolean(p.favorite);await this.persist();this.schedule(s);this.emit({type:'servers',servers:this.list()});return this.public(s)}
+  private async deleteServer(id:string){const s=this.get(id);if(s.favorite)throw new Error('Remove this server from Favorites before deleting it.');if(this.running.has(id))throw new Error('Stop this server before deleting it.');this.servers=this.servers.filter(x=>x.id!==id);await Promise.all([fs.rm(this.dir(id),{recursive:true,force:true}),fs.rm(join(this.backupsRoot,id),{recursive:true,force:true})]);const a=this.schedulers.get(id),b=this.statTimers.get(id);if(a)clearInterval(a);if(b)clearInterval(b);this.schedulers.delete(id);this.statTimers.delete(id);await this.persist();this.emit({type:'servers',servers:this.list()});return true}
   private async start(id:string){
     const s=this.get(id);if(this.running.has(id))throw new Error('This server is already running.');if(!s.installed)throw new Error('Install server software first.');if(!s.eulaAccepted)throw new Error('Accept the Minecraft EULA before starting.')
     const java=await this.ensureJava(javaFor(s.minecraftVersion),id),dir=this.dir(id);let command=java,args=['-Xms'+s.initialMemory+'G','-Xmx'+s.maxMemory+'G']

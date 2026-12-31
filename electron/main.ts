@@ -1,4 +1,4 @@
-import { app, BrowserWindow, ipcMain } from 'electron'
+import { app, BrowserWindow, ipcMain, screen } from 'electron'
 import { join } from 'node:path'
 import { autoUpdater } from 'electron-updater'
 import { registerYeekService } from './yeek-service'
@@ -44,8 +44,10 @@ function registerUpdater() {
   })
 }
 function createWindow() {
+  const { width: screenWidth, height: screenHeight } = screen.getPrimaryDisplay().workAreaSize
   mainWindow = new BrowserWindow({
-    width: 1600, height: 940, minWidth: 1120, minHeight: 700,
+    width: Math.min(1600, screenWidth), height: Math.min(940, screenHeight),
+    minWidth: Math.min(560, screenWidth), minHeight: Math.min(480, screenHeight),
     frame: false, backgroundColor: '#08090b', show: false, title: 'Yeek',
     webPreferences: { preload: join(__dirname, '../preload/preload.js'), contextIsolation: true, nodeIntegration: false, sandbox: false }
   })

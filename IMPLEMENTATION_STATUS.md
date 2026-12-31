@@ -3,8 +3,10 @@
 ## Included in this release
 
 - Yeek-branded login and dashboard shell, custom window controls, and server navigation.
-- Persistent local server profiles for Paper, Fabric, Vanilla, Forge, and NeoForge.
-- Version lookup, server software installation, compatible Java detection, and per-server memory settings.
+- Persistent local server profiles for Paper, Fabric, Vanilla, Forge, and NeoForge, with saved Favorites.
+- Version lookup, automatic compatible Java setup during server creation, server software installation, and per-server memory settings.
+- Favorite servers cannot be deleted until unfavorited. Running servers must be stopped before deletion; the app also asks before removing local server files and backups.
+- The window opens within the display work area, adapts down to 560×480, and uses pointer depth plus restrained 3D hover motion on the dashboard and server cards.
 - Server process start, stop, restart, force stop, live console output and command input, log files, status, and Windows CPU/RAM sampling.
 - Server properties editing and an internal file browser with search, sorting, breadcrumbs, preview, upload, download, rename, delete, and folder creation.
 - Modrinth search, project and version details, compatible version filters, JAR downloads, dependency handling, removal, and Fabric `.mrpack` server-pack installation.
@@ -23,15 +25,17 @@ These features are present in the implementation. The checks below distinguish b
 - TypeScript checks passed.
 - Electron main, preload, and renderer production builds completed.
 - The build output check passed for the Electron entry files and referenced assets.
-- Electron Builder created the x64 NSIS installer. `verify-installer.cjs` confirmed the installer, `release\win-unpacked\Yeek.exe`, and `resources\app.asar` exist. The installer was about 81.6 MB.
+- Electron Builder created the x64 NSIS installer. `verify-installer.cjs` confirmed the installer, `release\win-unpacked\Yeek.exe`, and `resources\app.asar` exist. The Electron 45 installer is 119.9 MiB.
 - The installer was silently installed into a disposable temporary folder. The installed app executable started and stayed running for an 8-second startup smoke check.
 - The development app was launched and the login screen rendered.
 - The installed app startup log had no `ERROR` or `FATAL` lines.
 - Read-only HTTP checks to Mojang, Fabric, Paper, Forge, NeoForge, and Modrinth returned HTTP 200.
 - YAML/TOML parser smoke checks accepted valid examples, and the YAML parser rejected malformed input.
-- GitHub Actions run 4 passed Windows packaging and published a direct Setup executable on the `v0.1.1-preview.4` GitHub Release. The public release also includes `latest.yml` and a block map; the workflow retains a 30-day Actions artifact.
+- GitHub Actions runs 4 and 5 passed Windows packaging and published direct Setup executables. The public `v0.1.1-preview.5` release includes `latest.yml` and a block map; the workflow retains a 30-day Actions artifact.
 - The updater package and UI passed TypeScript checks. A packaged NSIS installer was created, and its `latest.yml` file names the same normalized installer asset that the release workflow uploads.
-- Electron 45.8.3 packaged successfully as a local `0.1.1-preview.5` build. Installer verification found the Windows executable and `app.asar`; a packaged app startup check stayed open for 8 seconds and its updater reached the public GitHub feed.
+- Electron 45.8.3 packaged successfully as a local `0.1.1-preview.6` build. Installer verification found the Windows executable and `app.asar`; a packaged app startup check stayed open for 8 seconds and its updater reached the public GitHub feed.
+- The packaged UI was checked at 1672×941, 1280×720, 850×600, and 560×480 with no horizontal overflow in the page scroll area. Tests confirmed favorite controls, migration of a legacy server without a favorite field, saved favorite state, rejection of favorite deletion, and deletion after unfavoriting.
+- Pointer tests confirmed 3D server-card hover motion and the dashboard hero’s parallax response.
 - `npm audit` reports zero known vulnerabilities in the locked dependency tree.
 - A simulated preview version (`0.1.1-preview.77`) packaged successfully and generated update metadata with the matching installer name. The version files were reset to the stable base version after that check.
 
@@ -46,6 +50,7 @@ The following need a real server workflow, network access to their upstream serv
 - Automatic backups, scheduled backups, backup restore, and compatibility with a populated world.
 - YAML/TOML editing through the running UI and every navigation path.
 - The Minecraft EULA acceptance flow. The app requires the user to review and accept the EULA before starting a server; it was not accepted during testing.
+- Downloading an actual Java runtime while creating a server and installing/starting a real Minecraft server. The app checks for a compatible installed runtime and downloads the matching Temurin runtime if none is found, but that download path still needs a live test.
 - Receiving an available update from an older installed version, downloading it with the UI progress bar, and installing it after restart. The packaged app reached the public feed, but this update path still needs an end-to-end test.
 
 The app build and installer passed. The items above are implemented paths, but this report does not claim their live service behavior was verified.
