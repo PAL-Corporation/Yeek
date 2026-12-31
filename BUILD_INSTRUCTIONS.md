@@ -41,4 +41,9 @@ npm run package:win
 - Build checks: `verify-build.cjs` and `verify-installer.cjs`
 - Yeek server data, configuration, console logs, Java runtimes, and backups: Electron's per-user application data directory
 
+## Download the current GitHub preview
+
+The [Yeek Preview release](https://github.com/yeekdev/Yeek/releases/tag/preview) provides the `Yeek Setup` executable directly. The repository is private, so sign in to GitHub as an authorized member. GitHub Actions also keeps a 30-day artifact for each successful main build.
+
 For tested and untested items, see [IMPLEMENTATION_STATUS.md](IMPLEMENTATION_STATUS.md).
+

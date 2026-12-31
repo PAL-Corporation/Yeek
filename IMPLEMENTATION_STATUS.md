@@ -11,7 +11,7 @@
 - Per-server backups, scheduled intervals, pre-change backups, backup history, rename, delete, and restore.
 - YAML and TOML editor parsing/validation, line numbers, unsaved-change indication, save, and revert.
 - `BUILD.bat`, `SETUP.bat`, dependency repair scripts, and build verification scripts.
-- Latest Updates remains a static placeholder until Yeek is published.
+- A rolling GitHub Preview release now publishes the standalone Setup executable on each successful main build. The in-app Latest Updates panel is still static; its updater is not wired yet.
 
 These features are present in the implementation. The checks below distinguish build/startup verification from live Minecraft integration testing.
 
@@ -28,6 +28,7 @@ These features are present in the implementation. The checks below distinguish b
 - The installed app startup log had no `ERROR` or `FATAL` lines.
 - Read-only HTTP checks to Mojang, Fabric, Paper, Forge, NeoForge, and Modrinth returned HTTP 200.
 - YAML/TOML parser smoke checks accepted valid examples, and the YAML parser rejected malformed input.
+- GitHub Actions in `yeekdev/Yeek` passed Windows packaging and published a direct Setup executable on the private Preview release. The workflow also uploaded a 30-day Actions artifact.
 
 ## Not live-tested
 
@@ -45,8 +46,9 @@ The app build and installer passed. The items above are implemented paths, but t
 
 ## Known limitations
 
-- Latest Updates is intentionally static.
+- The in-app updater and download progress bar are not implemented yet. The repository is private; auto-updates need either a public release feed or a secure per-user GitHub authentication flow.
 - This release is unsigned; Windows may display an unknown-publisher notice.
 - Minecraft and Modrinth operations require network access. Upstream versions, artifacts, and availability can change.
 - Forge/NeoForge installers, automatic Java downloads, and real-world backup restoration still need a dedicated server test before relying on them for important worlds.
+
 
