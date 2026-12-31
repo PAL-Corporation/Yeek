@@ -3,7 +3,7 @@ const fs = require('node:fs')
 const path = require('node:path')
 const root = __dirname
 const pkg = require(path.join(root, 'package.json'))
-const installer = path.join(root, 'release', pkg.build.productName + ' Setup ' + pkg.version + '.exe')
+const installer = path.join(root, 'release', pkg.build.productName + '-Setup-' + pkg.version + '.exe')
 const appExe = path.join(root, 'release', 'win-unpacked', pkg.build.productName + '.exe')
 const asar = path.join(root, 'release', 'win-unpacked', 'resources', 'app.asar')
 const missing = [installer, appExe, asar].filter(file => !fs.existsSync(file))

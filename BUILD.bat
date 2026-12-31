@@ -80,7 +80,12 @@ echo.
 echo ========================================
 echo        YEEK BUILD COMPLETED
 echo ========================================
-echo Installer: "%~dp0release\Yeek Setup 0.1.0.exe"
+for /f "delims=" %%F in ('dir /b /a-d /o-d "%~dp0release\Yeek-Setup-*.exe" 2^>nul') do (
+  set "INSTALLER=%~dp0release\%%F"
+  goto show_installer
+)
+:show_installer
+echo Installer: "%INSTALLER%"
 echo.
 pause
 exit /b 0

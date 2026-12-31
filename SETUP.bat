@@ -3,15 +3,14 @@ setlocal EnableExtensions
 cd /d "%~dp0"
 title Yeek - Install
 
-set "INSTALLER=%~dp0release\Yeek Setup 0.1.0.exe"
-if exist "%INSTALLER%" goto launch_installer
-for /f "delims=" %%F in ('dir /b /a-d /o-d "%~dp0release\Yeek Setup *.exe" 2^>nul') do (
+set "INSTALLER="
+for /f "delims=" %%F in ('dir /b /a-d /o-d "%~dp0release\Yeek-Setup-*.exe" 2^>nul') do (
   set "INSTALLER=%~dp0release\%%F"
   goto launch_installer
 )
 echo.
 echo [ERROR] Yeek's Windows installer is missing.
-echo Expected: "%~dp0release\Yeek Setup 0.1.0.exe"
+echo Expected an installer matching: "%~dp0release\Yeek-Setup-*.exe"
 echo Build the installer first by running BUILD.bat.
 pause
 exit /b 1

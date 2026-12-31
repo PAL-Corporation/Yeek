@@ -1,7 +1,48 @@
 import { app, BrowserWindow, ipcMain } from 'electron'
 import { join } from 'node:path'
+import { autoUpdater } from 'electron-updater'
 import { registerYeekService } from './yeek-service'
 let mainWindow: BrowserWindow | null = null
+type UpdateState = { status: 'checking' | 'available' | 'not-available' | 'downloading' | 'downloaded' | 'error'; currentVersion: string; version?: string; percent?: number; error?: string; notes?: string }
+let updateState: UpdateState = { status: 'checking', currentVersion: app.getVersion() }
+function setUpdateState(state: UpdateState) {
+  updateState = state
+  if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send('yeek:event', { type: 'update', update: state })
+}
+function registerUpdater() {
+  autoUpdater.autoDownload = false
+  autoUpdater.autoInstallOnAppQuit = false
+  autoUpdater.allowPrerelease = true
+  autoUpdater.allowDowngrade = false
+  autoUpdater.on('checking-for-update', () => setUpdateState({ status: 'checking', currentVersion: app.getVersion() }))
+  autoUpdater.on('update-available', info => setUpdateState({ status: 'available', currentVersion: app.getVersion(), version: info.version, notes: typeof info.releaseNotes === 'string' ? info.releaseNotes : undefined }))
+  autoUpdater.on('update-not-available', info => setUpdateState({ status: 'not-available', currentVersion: app.getVersion(), version: info.version }))
+  autoUpdater.on('download-progress', info => setUpdateState({ status: 'downloading', currentVersion: app.getVersion(), version: updateState.version, percent: Math.max(0, Math.min(100, Math.round(info.percent))) }))
+  autoUpdater.on('update-downloaded', info => setUpdateState({ status: 'downloaded', currentVersion: app.getVersion(), version: info.version, percent: 100, notes: typeof info.releaseNotes === 'string' ? info.releaseNotes : undefined }))
+  autoUpdater.on('error', error => setUpdateState({ status: 'error', currentVersion: app.getVersion(), version: updateState.version, error: error.message || String(error) }))
+  ipcMain.handle('app:version', () => app.getVersion())
+  ipcMain.handle('update:state', () => updateState)
+  ipcMain.handle('update:check', async () => {
+    if (!app.isPackaged || process.platform !== 'win32') {
+      setUpdateState({ status: 'not-available', currentVersion: app.getVersion() })
+      return updateState
+    }
+    setUpdateState({ status: 'checking', currentVersion: app.getVersion() })
+    try { await autoUpdater.checkForUpdates() }
+    catch (error) { setUpdateState({ status: 'error', currentVersion: app.getVersion(), error: error instanceof Error ? error.message : String(error) }) }
+    return updateState
+  })
+  ipcMain.handle('update:download', async () => {
+    if (updateState.status !== 'available') return updateState
+    try { await autoUpdater.downloadUpdate() }
+    catch (error) { setUpdateState({ status: 'error', currentVersion: app.getVersion(), version: updateState.version, error: error instanceof Error ? error.message : String(error) }) }
+    return updateState
+  })
+  ipcMain.handle('update:install', () => {
+    if (updateState.status === 'downloaded') autoUpdater.quitAndInstall(false, true)
+    return updateState.status === 'downloaded'
+  })
+}
 function createWindow() {
   mainWindow = new BrowserWindow({
     width: 1600, height: 940, minWidth: 1120, minHeight: 700,
@@ -14,6 +55,7 @@ function createWindow() {
   else mainWindow.loadFile(join(__dirname, '../renderer/index.html'))
 }
 app.whenReady().then(async () => {
+  registerUpdater()
   ipcMain.on('window:minimize', () => mainWindow?.minimize())
   ipcMain.on('window:toggle-maximize', () => { if (!mainWindow) return; mainWindow.isMaximized() ? mainWindow.unmaximize() : mainWindow.maximize() })
   ipcMain.on('window:close', () => mainWindow?.close())

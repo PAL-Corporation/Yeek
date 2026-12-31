@@ -1,6 +1,6 @@
 {
   "name": "yeek",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "private": true,
   "description": "Yeek - local Minecraft server manager and launcher",
   "main": "out/main/main.js",
@@ -11,12 +11,13 @@
     "typecheck": "tsc --noEmit -p tsconfig.node.json && tsc --noEmit -p tsconfig.web.json",
     "prebuild": "node ensure-deps.cjs && node clean-build.cjs",
     "build": "npm run typecheck && electron-vite build",
-    "prepackage:win": "node ensure-deps.cjs",
+    "prepackage:win": "node ensure-deps.cjs && node clean-package.cjs",
     "package:win": "npm run build && electron-builder --win nsis --x64 --publish never",
     "preview": "electron-vite preview",
     "postbuild": "node verify-build.cjs"
   },
   "dependencies": {
+    "electron-updater": "^6.6.2",
     "lucide-react": "^0.468.0",
     "react": "^18.3.1",
     "react-dom": "^18.3.1"
@@ -38,6 +39,7 @@
   "build": {
     "appId": "dev.yeek.launcher",
     "productName": "Yeek",
+    "artifactName": "${productName}-Setup-${version}.${ext}",
     "directories": {
       "output": "release"
     },
@@ -64,8 +66,14 @@
     "extraMetadata": {
       "main": "out/main/main.js"
     },
-    "asar": true
+    "asar": true,
+    "publish": [
+      {
+        "provider": "github",
+        "owner": "yeekdev",
+        "repo": "Yeek"
+      }
+    ]
   },
   "author": "Yeek"
 }
-
