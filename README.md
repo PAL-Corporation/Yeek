@@ -16,15 +16,15 @@ The installer is currently unsigned. Windows may show an unknown-publisher notic
 2. Double-click `BUILD.bat`.
 3. Wait for the checks and packaging to finish. The installer is written to `release\Yeek-Setup-<version>.exe`.
 
-`BUILD.bat` checks Node.js 20+ and npm, tries winget when needed, then falls back to a per-user portable Node.js 22 LTS download. It installs project and development dependencies, runs TypeScript checks, builds Yeek, packages the x64 installer, and checks the resulting files. Internet access is needed when a runtime or package is missing.
+`BUILD.bat` checks for Node.js 22.12+ and npm, tries winget when needed, then falls back to a per-user portable Node.js 22 LTS download. It installs project and development dependencies, runs TypeScript checks, builds Yeek, packages the x64 installer, and checks the resulting files. Internet access is needed when a runtime or package is missing.
 
-Every push to `main` creates a versioned preview GitHub Release with the direct `Yeek-Setup-<version>.exe` download and update metadata. The Latest Updates section is wired to check releases, show download progress, and install a downloaded update. I have not verified that flow against GitHub yet because the repository is private. Version tags and the manual publish option create stable GitHub Releases with the installer attached directly; the source repository retains `BUILD.bat` for rebuilding. The Actions run also keeps a 30-day installer artifact for troubleshooting. See the [Yeek releases](https://github.com/yeekdev/Yeek/releases); the repository is private, so GitHub access is required.
+Every push to `main` creates a versioned preview GitHub Release with the direct `Yeek-Setup-<version>.exe` download and update metadata. The Latest Updates section checks releases, shows download progress, and offers to install a downloaded update. The repository is public, so release downloads and update checks do not require GitHub sign-in. The update check, download, and install flow still needs an end-to-end test from an installed older version. Version tags and the manual publish option create stable GitHub Releases with the installer attached directly; the source repository retains `BUILD.bat` for rebuilding. The Actions run also keeps a 30-day installer artifact for troubleshooting. See the [Yeek releases](https://github.com/yeekdev/Yeek/releases).
 
 See [BUILD_INSTRUCTIONS.md](BUILD_INSTRUCTIONS.md) and [IMPLEMENTATION_STATUS.md](IMPLEMENTATION_STATUS.md) for details and test limits.
 
 ## Development commands
 
-Run these from the project folder after installing Node.js 20 or newer:
+Run these from the project folder after installing Node.js 22.12 or newer:
 
 ```bat
 npm run dev

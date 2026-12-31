@@ -1,7 +1,7 @@
 import { app, BrowserWindow, dialog, ipcMain } from 'electron'
 import { spawn, spawnSync, type ChildProcessWithoutNullStreams } from 'node:child_process'
 import { createHash, randomUUID } from 'node:crypto'
-import { createWriteStream } from 'node:fs'
+import { createReadStream, createWriteStream } from 'node:fs'
 import * as fs from 'node:fs/promises'
 import { basename, extname, join, relative, resolve, sep } from 'node:path'
 import { Readable, Transform } from 'node:stream'
@@ -13,7 +13,7 @@ type PublicServer = Server & { status:'Offline'|'Online'; directory:string; pid?
 type Backup = { id:string; serverId:string; name:string; file:string; createdAt:string; size:number; automatic:boolean }
 type ModVersion = { id:string; name:string; version_number:string; game_versions:string[]; loaders:string[]; files:Array<{url:string;filename:string;primary:boolean;hashes?:Record<string,string>}>; dependencies?:Array<{project_id?:string;version_id?:string;dependency_type:string}> }
 const softwareNames:Software[]=['Paper','Fabric','Vanilla','Forge','NeoForge']
-const agent='Yeek/0.1.0 (https://github.com/YeekLauncher/Yeek)'
+const agent=`Yeek/${app.getVersion()} (https://github.com/yeekdev/Yeek)`
 const q=(s:string)=>"'" + s.replace(/'/g,"''") + "'"
 const clean=(s:string)=>String(s||'').trim().replace(/[<>:"/\\|?*\x00-\x1f]/g,'-').replace(/[. ]+$/g,'').slice(0,48)||'Yeek Server'
 const valid=(id:string)=>{if(!/^[a-f0-9-]{36}$/i.test(id))throw new Error('Invalid server identifier.')}
@@ -24,7 +24,9 @@ async function download(url:string,target:string,progress?:(v:number|null)=>void
 async function verifyHash(file:string,hashes:Record<string,string>|undefined,label:string){
   const algorithm:'sha512'|'sha1'|undefined=hashes?.sha512?'sha512':hashes?.sha1?'sha1':undefined
   if(!algorithm)return
-  const digest=createHash(algorithm).update(await fs.readFile(file)).digest('hex').toLowerCase()
+  const hash=createHash(algorithm)
+  for await (const chunk of createReadStream(file)) hash.update(chunk)
+  const digest=hash.digest('hex').toLowerCase()
   if(digest!==hashes?.[algorithm]?.toLowerCase())throw new Error(label+' failed '+algorithm.toUpperCase()+' verification.')
 }
 function versionSort(a:string,b:string){const x=a.split(/[.-]/).map(Number),y=b.split(/[.-]/).map(Number);for(let i=0;i<Math.max(x.length,y.length);i++)if((x[i]||0)!==(y[i]||0))return(y[i]||0)-(x[i]||0);return 0}
@@ -191,7 +193,7 @@ class YeekService{
   private async renameFile(id:string,path:string,name:string){const from=await this.safePath(id,path),n=basename(String(name).trim());if(!n||n==='.'||n==='..')throw new Error('Enter a valid name.');const parent=relative(this.dir(id),from).split(sep).slice(0,-1).join('/');await fs.rename(from,await this.safePath(id,parent?parent+'/'+n:n))}
   private async deleteFile(id:string,path:string){const f=await this.safePath(id,path);if(f===this.dir(id))throw new Error('Cannot delete the server folder.');await fs.rm(f,{recursive:true})}
   private async mkdir(id:string,folder:string,name:string){const n=basename(String(name).trim());if(!n||n==='.'||n==='..')throw new Error('Enter a valid folder name.');await fs.mkdir(await this.safePath(id,folder?folder.replace(/\/$/,'')+'/'+n:n))}
-  private async upload(id:string,folder:string,paths:string[]){const dest=await this.safePath(id,folder);await fs.mkdir(dest,{recursive:true});for(const file of paths.slice(0,100))await fs.copyFile(resolve(file),join(dest,basename(file)));return paths.length}
+  private async upload(id:string,folder:string,paths:string[]){if(paths.length>100)throw new Error('You can upload up to 100 files at once.');const dest=await this.safePath(id,folder);await fs.mkdir(dest,{recursive:true});for(const file of paths)await fs.copyFile(resolve(file),join(dest,basename(file)));return paths.length}
   private async downloadTo(id:string,path:string){const file=await this.safePath(id,path),r=await dialog.showSaveDialog({defaultPath:basename(file),title:'Save server file'});if(r.canceled||!r.filePath)return null;await fs.copyFile(file,r.filePath);return r.filePath}
 
   private async searchModrinth(query:string,mc:string,sw:Software,kind:string){

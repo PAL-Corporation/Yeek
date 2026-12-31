@@ -17,7 +17,7 @@ goto check_version
 
 :install_node
 set "YEEK_NODE_HOME=%LOCALAPPDATA%\YeekTools\node"
-echo Node.js 20 or newer is required. Trying Node.js 22 LTS...
+echo Node.js 22.12 or newer is required. Trying Node.js 22 LTS...
 where winget >nul 2>nul
 if not errorlevel 1 (
   winget install --id OpenJS.NodeJS.LTS --exact --silent --accept-package-agreements --accept-source-agreements
@@ -27,9 +27,14 @@ goto check_version
 
 :check_version
 set "NODE_MAJOR="
-for /f "delims=" %%V in ('node -p "Number(process.versions.node.split('.')[0])" 2^>nul') do set "NODE_MAJOR=%%V"
+set "NODE_MINOR="
+for /f "tokens=1,2 delims=." %%A in ('node -p "process.versions.node" 2^>nul') do (
+  set "NODE_MAJOR=%%A"
+  set "NODE_MINOR=%%B"
+)
 if not defined NODE_MAJOR goto portable_node
-if %NODE_MAJOR% LSS 20 goto portable_node
+if %NODE_MAJOR% LSS 22 goto portable_node
+if %NODE_MAJOR% EQU 22 if %NODE_MINOR% LSS 12 goto portable_node
 where npm >nul 2>nul
 if errorlevel 1 goto portable_node
 call npm.cmd --version
@@ -42,9 +47,14 @@ powershell.exe -NoLogo -NoProfile -ExecutionPolicy Bypass -Command "$ErrorAction
 if errorlevel 1 goto node_failed
 set "PATH=%YEEK_NODE_HOME%;%PATH%"
 set "NODE_MAJOR="
-for /f "delims=" %%V in ('node -p "Number(process.versions.node.split('.')[0])" 2^>nul') do set "NODE_MAJOR=%%V"
+set "NODE_MINOR="
+for /f "tokens=1,2 delims=." %%A in ('node -p "process.versions.node" 2^>nul') do (
+  set "NODE_MAJOR=%%A"
+  set "NODE_MINOR=%%B"
+)
 if not defined NODE_MAJOR goto node_failed
-if %NODE_MAJOR% LSS 20 goto node_failed
+if %NODE_MAJOR% LSS 22 goto node_failed
+if %NODE_MAJOR% EQU 22 if %NODE_MINOR% LSS 12 goto node_failed
 where npm >nul 2>nul
 if errorlevel 1 goto node_failed
 call npm.cmd --version
@@ -92,7 +102,7 @@ exit /b 0
 
 :node_failed
 echo.
-echo [ERROR] Node.js 20+ or npm is unavailable. Check the network and try again.
+echo [ERROR] Node.js 22.12+ or npm is unavailable. Check the network and try again.
 goto fail
 :dependency_failed
 echo.

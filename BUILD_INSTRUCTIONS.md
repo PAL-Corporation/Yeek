@@ -21,7 +21,7 @@ If Windows Package Manager asks for elevated permission and is declined or unava
 
 ## Install prerequisites manually
 
-For development outside `BUILD.bat`, install Node.js 20 or newer for Windows x64. npm is included with Node.js. Then open a terminal in the project folder and run:
+For development outside `BUILD.bat`, install Node.js 22.12 or newer for Windows x64. npm is included with Node.js. Then open a terminal in the project folder and run:
 
 ```bat
 npm ci
@@ -43,6 +43,6 @@ npm run package:win
 
 ## Download the current GitHub preview
 
-The [Yeek releases](https://github.com/yeekdev/Yeek/releases) provide each `Yeek-Setup-<version>.exe` installer directly. The repository is private, so sign in to GitHub as an authorized member. GitHub Actions also keeps a 30-day artifact for each successful main build.
+The [Yeek releases](https://github.com/yeekdev/Yeek/releases) provide each `Yeek-Setup-<version>.exe` installer directly. The repository is public, so release downloads do not require GitHub sign-in. GitHub Actions also keeps a 30-day artifact for each successful main build.
 
 For tested and untested items, see [IMPLEMENTATION_STATUS.md](IMPLEMENTATION_STATUS.md).

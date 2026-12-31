@@ -29,8 +29,10 @@ These features are present in the implementation. The checks below distinguish b
 - The installed app startup log had no `ERROR` or `FATAL` lines.
 - Read-only HTTP checks to Mojang, Fabric, Paper, Forge, NeoForge, and Modrinth returned HTTP 200.
 - YAML/TOML parser smoke checks accepted valid examples, and the YAML parser rejected malformed input.
-- GitHub Actions in `yeekdev/Yeek` passed Windows packaging and published a direct Setup executable on the private Preview release. The workflow also uploaded a 30-day Actions artifact.
+- GitHub Actions run 4 passed Windows packaging and published a direct Setup executable on the `v0.1.1-preview.4` GitHub Release. The public release also includes `latest.yml` and a block map; the workflow retains a 30-day Actions artifact.
 - The updater package and UI passed TypeScript checks. A packaged NSIS installer was created, and its `latest.yml` file names the same normalized installer asset that the release workflow uploads.
+- Electron 45.8.3 packaged successfully as a local `0.1.1-preview.5` build. Installer verification found the Windows executable and `app.asar`; a packaged app startup check stayed open for 8 seconds and its updater reached the public GitHub feed.
+- `npm audit` reports zero known vulnerabilities in the locked dependency tree.
 - A simulated preview version (`0.1.1-preview.77`) packaged successfully and generated update metadata with the matching installer name. The version files were reset to the stable base version after that check.
 
 ## Not live-tested
@@ -44,13 +46,13 @@ The following need a real server workflow, network access to their upstream serv
 - Automatic backups, scheduled backups, backup restore, and compatibility with a populated world.
 - YAML/TOML editing through the running UI and every navigation path.
 - The Minecraft EULA acceptance flow. The app requires the user to review and accept the EULA before starting a server; it was not accepted during testing.
-- Checking, downloading, and installing updates from a GitHub Release. The repository remains private, so the new unauthenticated updater cannot reach the feed until repo visibility changes.
+- Receiving an available update from an older installed version, downloading it with the UI progress bar, and installing it after restart. The packaged app reached the public feed, but this update path still needs an end-to-end test.
 
 The app build and installer passed. The items above are implemented paths, but this report does not claim their live service behavior was verified.
 
 ## Known limitations
 
-- The updater release flow is not live-verified while the repository is private. It uses public GitHub release assets without embedding a shared token; until visibility changes, the app will show an update check error and users must install Setup manually.
+- Download and installation of an update have not been live-verified from an older installed app. The updater uses the public GitHub release feed without embedding a shared token; install the latest Setup manually if an update check fails.
 - This release is unsigned; Windows may display an unknown-publisher notice.
 - Minecraft and Modrinth operations require network access. Upstream versions, artifacts, and availability can change.
 - Forge/NeoForge installers, automatic Java downloads, and real-world backup restoration still need a dedicated server test before relying on them for important worlds.
