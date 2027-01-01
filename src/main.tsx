@@ -10,5 +10,5 @@ import './studio.css'
 import './renewal.css'
 import './studio-refinement.css'
 import './theme.css'
-document.documentElement.dataset.theme = localStorage.getItem('yeek-theme') === 'light' ? 'light' : 'dark'
+import './valley-studio.css'
 ReactDOM.createRoot(document.getElementById('root')!).render(<React.StrictMode><App /></React.StrictMode>)
