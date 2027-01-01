@@ -59,7 +59,18 @@ jobs:
       - name: Build Windows installer
         run: npm run package:win
       - name: Test server lifecycle and responsive UI
+        id: integration
+        env:
+          YEEK_TEST_SCREENSHOT: ${{ runner.temp }}\yeek-home.png
         run: npm run test:integration
+      - name: Upload responsive UI screenshots
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: Yeek-UI-preview-${{ github.sha }}-${{ github.actor }}
+          path: ${{ runner.temp }}\yeek-*.png
+          if-no-files-found: ignore
+          retention-days: 14
       - name: Upload installer for testing
         uses: actions/upload-artifact@v4
         with:

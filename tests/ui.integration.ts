@@ -34,6 +34,7 @@ app.whenReady().then(async () => {
   let versionFailures = 0
   let betaUpdates = false
   let installedModrinth: [string,string,string|undefined] | undefined
+  let lastVersionContext: [string,string,string,string] | undefined
   ipcMain.removeHandler('java:status')
   ipcMain.handle('java:status', () => {
     if (javaStatusFails) throw new Error('Runtime scan failed')
@@ -49,7 +50,8 @@ app.whenReady().then(async () => {
   ipcMain.removeHandler('modrinth:search')
   ipcMain.handle('modrinth:search',()=>projects)
   ipcMain.removeHandler('modrinth:versions')
-  ipcMain.handle('modrinth:versions',(_event, project:string)=>{
+  ipcMain.handle('modrinth:versions',(_event, project:string, gameVersion:string, software:string, kind:string)=>{
+    lastVersionContext=[project,gameVersion,software,kind]
     if(project==='test2' && versionFailures++===0)throw new Error('Temporary version failure')
     if(project==='test1')return Array.from({length:12},(_,i)=>({id:'version-'+i,version_number:'1.'+i,loaders:['fabric'],game_versions:['1.21.1','1.20.4']}))
     return [{id:'version1',version_number:'1.0',loaders:['fabric'],game_versions:['1.21.1']}]
@@ -69,7 +71,7 @@ app.whenReady().then(async () => {
   }
   const run = (code: string) => win.webContents.executeJavaScript(code)
   const wait = () => new Promise(resolve => setTimeout(resolve, 350))
-  await run("localStorage.setItem('yeek-user','TestUser'); location.reload()")
+  await run("localStorage.setItem('yeek-user','TestUser');localStorage.setItem('yeek-theme','light');location.reload()")
   await wait()
   assert.equal(await run(`document.querySelector('.workspace-loading')?.getAttribute('aria-busy')`),'true','A delayed local server read shows the workspace loading state')
   await new Promise(resolve => setTimeout(resolve, 500))
@@ -91,15 +93,20 @@ app.whenReady().then(async () => {
       }
     }
     if(width===1672){
-      const hitRegions=await run(`['[aria-label="Switch to light mode"]','[aria-label="Notifications"]'].map(selector=>getComputedStyle(document.querySelector(selector)).getPropertyValue('-webkit-app-region'))`)
-      assert.deepEqual(hitRegions,['no-drag','no-drag'],'Top-right controls receive native mouse clicks in the frameless window')
-      await run(`document.querySelector('[aria-label="Switch to light mode"]').click()`);await wait()
-      assert.equal(await run(`document.documentElement.dataset.theme`),'light','Light mode is applied')
-      assert.equal(await run(`localStorage.getItem('yeek-theme')`),'light','Color mode is saved')
+      const hitRegions=await run("Array.from(document.querySelectorAll('.header-tools button')).map(el=>getComputedStyle(el).getPropertyValue('-webkit-app-region'))")
+      assert.deepEqual(hitRegions,['no-drag','no-drag','no-drag','no-drag'],'Notification and window controls are excluded from the draggable titlebar')
+      assert.equal(await run("Boolean(document.querySelector('.theme-options')||Array.from(document.querySelectorAll('button')).some(button=>button.getAttribute('aria-label')?.startsWith('Switch to ')))"),false,'The workspace has one Studio theme and no theme switch')
+      assert.equal(await run("document.documentElement.dataset.theme||'studio'"),'studio','Legacy color preferences cannot change the single Studio theme')
+      assert.equal(await run("document.querySelector('.app-shell')?.classList.contains('light')"),false,'Legacy light mode is not applied')
+      await run(`document.querySelector('[aria-label="Maximize"]').click()`);await wait()
+      assert.equal(win.isMaximized(),true,'Maximize button changes the native window state')
+      await run(`document.querySelector('[aria-label="Maximize"]').click()`);await wait()
+      assert.equal(win.isMaximized(),false,'Maximize button restores the native window state')
       await run(`document.querySelector('[aria-label="Settings"]').click()`);await wait()
-      assert.equal(await run(`document.querySelector('.theme-options button')?.getAttribute('aria-pressed')`),'true','Settings reflects light mode')
-      await run(`document.querySelector('[aria-label="Switch to dark mode"]').click()`);await wait()
-      assert.equal(await run(`document.documentElement.dataset.theme`),'dark','Dark mode is restored')
+      assert.equal(await run("Boolean(document.querySelector('.theme-options'))"),false,'Settings does not expose a theme picker')
+      await run(`document.querySelector('[aria-label="About"]').click()`);await wait()
+      assert.ok(await run("['BETA BUILD','LOCAL PREVIEW'].includes(document.querySelector('.about-channel')?.textContent.trim())"),'About labels Beta builds and development previews distinctly')
+      assert.equal(await run("document.querySelector('.about-page')?.textContent.includes('Stable release')"),false,'Preview builds are not described as stable releases')
       await run(`document.querySelector('[aria-label="Profile menu"]').click()`);await wait()
       await run(`[...document.querySelectorAll('.profile-popover button')].find(b=>b.textContent.includes('Switch local users')).click()`);await wait()
       assert.ok(await run(`Boolean(document.querySelector('.local-user-row')?.textContent.includes('TestUser'))`),'Existing profile is migrated into the picker')
@@ -165,6 +172,12 @@ app.whenReady().then(async () => {
       await run(`[...document.querySelectorAll('.project-install-button')].find(b=>b.getAttribute('aria-label')==='Install Test Project 1.11').click()`);await wait()
       assert.deepEqual(installedModrinth,[servers[0].id,'test1','version-11'],'Install sends the exact selected version ID to Electron')
       await run(`document.querySelector('.project-detail-back').click()`);await wait()
+      await run(`window.yeekAPI.updateServer('${servers[0].id}',{minecraftVersion:'1.20.4'})`);await wait()
+      assert.ok(await run(`document.querySelector('.discovery-target')?.textContent.includes('1.20.4')`),'Selected server version refreshes in the Modrinth target')
+      await run(`document.querySelector('.discovery-result').click()`);await wait()
+      assert.deepEqual(lastVersionContext,['test1','1.20.4','Fabric','mod'],'A server version change refreshes compatible project versions without changing server ID')
+      await run(`document.querySelector('.project-detail-back').click()`);await wait()
+      await run(`window.yeekAPI.updateServer('${servers[0].id}',{minecraftVersion:'1.21.1'})`);await wait()
     }
     await run(`(() => {const el=document.querySelector('.discovery-search input');el.focus();Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(el,'test');el.dispatchEvent(new Event('input',{bubbles:true}))})()`)
     await new Promise(resolve=>setTimeout(resolve,700))

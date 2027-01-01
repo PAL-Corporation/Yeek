@@ -11,7 +11,7 @@ import { readProfiles, sameProfile, saveProfiles, validProfileName } from './loc
 import { load as parseYaml } from 'js-yaml'
 import { parse as parseToml } from 'smol-toml'
 import { Grid2X2 } from 'lucide-react'
-import { Home as HomeIcon, Server, Compass, Settings, History, Info, Search, Minus, Square, X, Play, Plus, MoreHorizontal, Zap, ArrowRight, CircleUserRound, ChevronDown, Check, Palette, UserRound, Globe, Cpu, Pencil, Trash2, Folder, Download, Package, Activity, Clock3, RefreshCw, FileText, HardDrive, Shield, Bell, Upload, Terminal, SlidersHorizontal, Save, ChevronRight, ChevronLeft, SquareTerminal, Star, CloudUpload, Code2, RotateCcw, Skull, MemoryStick, FolderPlus, CircleStop, LoaderCircle, Sun, Moon, Box, Radio } from 'lucide-react'
+import { Home as HomeIcon, Server, Compass, Settings, History, Info, Search, Minus, Square, X, Play, Plus, MoreHorizontal, Zap, ArrowRight, CircleUserRound, ChevronDown, Check, UserRound, Globe, Cpu, Pencil, Trash2, Folder, Download, Package, Activity, Clock3, RefreshCw, FileText, HardDrive, Shield, Bell, Upload, Terminal, SlidersHorizontal, Save, ChevronRight, ChevronLeft, SquareTerminal, Star, CloudUpload, Code2, RotateCcw, Skull, MemoryStick, FolderPlus, CircleStop, LoaderCircle, Box, Radio } from 'lucide-react'
 
 type Page='Home'|'Instances'|'Servers'|'Modrinth'|'Backup & Restore'|'Settings'|'About'
 type Tab='Overview'|'Console'|'Plugins & Mods'|'Properties'|'Files'|'Backups'
@@ -40,8 +40,6 @@ function App(){
  const [profile,setProfile]=useState(localStorage.getItem('yeek-user')||''),[loginName,setLoginName]=useState(localStorage.getItem('yeek-user')||''),[logged,setLogged]=useState(Boolean(localStorage.getItem('yeek-user')))
  const [profiles,setProfiles]=useState(()=>readProfiles(localStorage))
  const [userDialog,setUserDialog]=useState(false)
- const [theme,setTheme]=useState<'dark'|'light'>(()=>localStorage.getItem('yeek-theme')==='light'?'light':'dark')
- useEffect(()=>{document.documentElement.dataset.theme=theme;localStorage.setItem('yeek-theme',theme)},[theme])
  useEffect(()=>{if(profile)saveProfiles(localStorage,profiles,profile)},[profiles,profile])
  const selectProfile=(name:string,add=false)=>{
   if(!canNavigate())return
@@ -146,18 +144,17 @@ function App(){
     <div className="header-tools" onBlur={e=>{if(!e.currentTarget.contains(e.relatedTarget as Node)&&popover==='notifications')setPopover(null)}}>
      <button className="header-tool notification-button" aria-label="Notifications" aria-expanded={popover==='notifications'} onClick={()=>{setPopover(popover==='notifications'?null:'notifications');if(popover!=='notifications')setActivity(v=>v.map(a=>({...a,read:true})))}}><Bell size={19}/>{activity.some(a=>!a.read)&&<i>{activity.filter(a=>!a.read).length}</i>}</button>
      {popover==='notifications'&&<div className="studio-popover notification-popover"><div className="popover-heading"><b>Notifications</b><button onClick={()=>setActivity([])} disabled={!activity.length}>Clear</button></div>{activity.length?activity.map(a=><div className="notification-row" key={a.id}><Activity size={16}/><span>{a.message}<small>{new Date(a.time).toLocaleTimeString([], {hour:'2-digit',minute:'2-digit'})}</small></span></div>):<p>No notifications yet.</p>}</div>}
-     <button className="header-tool" aria-label={theme==='dark'?'Switch to light mode':'Switch to dark mode'} title={theme==='dark'?'Switch to light mode':'Switch to dark mode'} onClick={()=>setTheme(theme==='dark'?'light':'dark')}>{theme==='dark'?<Sun size={19}/>:<Moon size={19}/>}</button>
      <div className="window-controls"><button aria-label="Minimize" onClick={()=>window.yeekAPI.window.minimize()}><Minus size={18}/></button><button aria-label="Maximize" onClick={()=>{window.yeekAPI.window.toggleMaximize();setMaximized(!maximized)}}><Square size={15}/></button><button aria-label="Close" onClick={()=>window.yeekAPI.window.close()}><X size={19}/></button></div>
     </div>
    </header>
    <div className="page-scroll" ref={scrollArea}>
     {!serversLoaded?<WorkspaceLoading/>:<>
-    {page==='Home'&&<HomePage profile={profile} servers={servers} select={id=>{setSelectedId(id);setTab('Overview');go('Servers')}} create={()=>setShowCreate(true)} go={go} update={update} betaUpdates={betaUpdates} onCheckUpdate={()=>void checkForUpdates()} onDownloadUpdate={()=>void window.yeekAPI.downloadUpdate()} onInstallUpdate={installUpdate}/>}
+    {page==='Home'&&<HomePage profile={profile} servers={servers} select={id=>{setSelectedId(id);setTab('Overview');go('Servers')}} create={()=>setShowCreate(true)} go={go}/>}
     {page==='Instances'&&<InstancesPage server={servers.find(s=>s.status==='Online')} stats={stats} open={id=>{setSelectedId(id);setTab('Overview');go('Servers')}} library={()=>go('Servers')}/>}
     {page==='Servers'&&<ServersPage servers={servers} activeId={servers.find(s=>s.status==='Online')?.id} server={server} onSelect={selectServer} onToggleFavorite={toggleFavorite} onDelete={deleteServer} create={()=>setShowCreate(true)} tab={tab} setTab={changeTab} act={act} notify={notify} progress={progress} stats={stats} consoleText={consoleText} setConsoleText={setConsoleText} openRam={()=>setRamOpen(true)} setPage={go}/>}
     {page==='Modrinth'&&<><ServerContext servers={servers} selected={server?.id} onSelect={selectServer} onBack={()=>go('Servers')}/><ModrinthStudio server={server} notify={notify} act={act}/></>}
     {page==='Backup & Restore'&&<><ServerContext servers={servers} selected={server?.id} onSelect={selectServer} onBack={()=>go('Servers')}/><BackupsPage server={server} act={act} notify={notify}/></>}
-    {page==='Settings'&&<SettingsPage key={profile} profile={profile} setProfile={renameProfile} theme={theme} setTheme={setTheme} reduceMotion={reduceMotion} setReduceMotion={setReduceMotion} betaUpdates={betaUpdates} onBetaUpdatesChange={updateBetaPreference} update={update} onCheckUpdate={()=>void checkForUpdates()} onDownloadUpdate={()=>void window.yeekAPI.downloadUpdate()} onInstallUpdate={installUpdate}/>}
+    {page==='Settings'&&<SettingsPage key={profile} profile={profile} setProfile={renameProfile} reduceMotion={reduceMotion} setReduceMotion={setReduceMotion} betaUpdates={betaUpdates} onBetaUpdatesChange={updateBetaPreference} update={update} onCheckUpdate={()=>void checkForUpdates()} onDownloadUpdate={()=>void window.yeekAPI.downloadUpdate()} onInstallUpdate={installUpdate}/>}
     {page==='About'&&<AboutPage version={appVersion}/>}
     </>}
    </div>
@@ -194,7 +191,7 @@ function PageHero({title,subtitle,icon}:{title:string;subtitle:ReactNode;icon?:R
  const Icon=title==='Servers'?Server:title==='Settings'?Settings:title.includes('Backup')?History:title==='Modrinth'?Compass:Info
  return <header className="workspace-heading"><div className="heading-icon">{icon||<Icon size={24}/>}</div><div><div className="section-kicker">LOCAL WORKSPACE</div><h1>{title}</h1><p>{subtitle}</p></div></header>
 }
-function HomePage({profile,servers,select,create,go,update,betaUpdates,onCheckUpdate,onDownloadUpdate,onInstallUpdate}:{profile:string;servers:YeekServer[];select:(id:string)=>void;create:()=>void;go:(p:Page)=>void;update:UpdateState;betaUpdates:boolean;onCheckUpdate:()=>void;onDownloadUpdate:()=>void;onInstallUpdate:()=>void}){
+function HomePage({profile,servers,select,create,go}:{profile:string;servers:YeekServer[];select:(id:string)=>void;create:()=>void;go:(p:Page)=>void}){
  const running=servers.find(s=>s.status==='Online')
  const scene=useRef<HTMLDivElement>(null), frame=useRef(0)
  useEffect(()=>()=>cancelAnimationFrame(frame.current),[])
@@ -222,7 +219,6 @@ function HomePage({profile,servers,select,create,go,update,betaUpdates,onCheckUp
   </section>
   <div className="dashboard-section-heading"><div><div className="section-kicker">TOOLS</div><h2>Quick actions</h2></div></div>
   <div className="dashboard-actions">{actions.map(({title,description,kind,color,run})=><button key={title} onClick={run}><span className={'semantic-icon '+color}><StudioIcon kind={kind}/></span><b>{title}</b><small>{description}</small><ArrowRight className="action-arrow" size={16}/></button>)}</div>
-  <section className="panel dashboard-update"><div className="panel-heading"><h2><Bell/>Yeek updates</h2></div><UpdateCard update={update} betaUpdates={betaUpdates} onCheck={onCheckUpdate} onDownload={onDownloadUpdate} onInstall={onInstallUpdate}/></section>
  </div>
 }
 function InstancesPage({server,stats,open,library}:{server?:YeekServer;stats:Stats|null;open:(id:string)=>void;library:()=>void}){
@@ -416,7 +412,7 @@ function UpdateCard({update,betaUpdates,onCheck,onDownload,onInstall}:{update:Up
   <div className="update-actions">{update.status==='available'&&<button className="button primary" onClick={onDownload}><Download size={15}/>Download update</button>}{update.status==='downloaded'&&<button className="button primary" onClick={onInstall}><RefreshCw size={15}/>Restart and install</button>}{update.status!=='downloading'&&update.status!=='downloaded'&&<button className="button secondary" disabled={update.status==='checking'} onClick={onCheck}><RefreshCw size={14}/>Check for updates</button>}</div>
  </div>
 }
-function SettingsPage({profile,setProfile,theme,setTheme,reduceMotion,setReduceMotion,betaUpdates,onBetaUpdatesChange,update,onCheckUpdate,onDownloadUpdate,onInstallUpdate}:{profile:string;setProfile:(v:string)=>string;theme:'dark'|'light';setTheme:(v:'dark'|'light')=>void;reduceMotion:boolean;setReduceMotion:(v:boolean)=>void;betaUpdates:boolean;onBetaUpdatesChange:(enabled:boolean)=>void;update:UpdateState;onCheckUpdate:()=>void;onDownloadUpdate:()=>void;onInstallUpdate:()=>void}){
+function SettingsPage({profile,setProfile,reduceMotion,setReduceMotion,betaUpdates,onBetaUpdatesChange,update,onCheckUpdate,onDownloadUpdate,onInstallUpdate}:{profile:string;setProfile:(v:string)=>string;reduceMotion:boolean;setReduceMotion:(v:boolean)=>void;betaUpdates:boolean;onBetaUpdatesChange:(enabled:boolean)=>void;update:UpdateState;onCheckUpdate:()=>void;onDownloadUpdate:()=>void;onInstallUpdate:()=>void}){
  const [name,setName]=useState(profile)
  const [nameError,setNameError]=useState('')
  const valid=validProfileName(name)
@@ -427,19 +423,20 @@ function SettingsPage({profile,setProfile,theme,setTheme,reduceMotion,setReduceM
     <div className="motion-setting update-channel-preference"><span><b>Beta updates <em className={'channel-state '+(betaUpdates?'is-beta':'')}>{betaUpdates?'ON':'OFF'}</em></b><small id="beta-updates-help">On checks for early, less-tested Beta builds. Off checks stable releases only.</small></span><button role="switch" aria-label="Beta updates" aria-describedby="beta-updates-help" aria-checked={betaUpdates} className={'switch '+(betaUpdates?'on':'')} disabled={update.status==='checking'||update.status==='downloading'||update.status==='downloaded'} onClick={()=>onBetaUpdatesChange(!betaUpdates)}><i/></button></div>
    </section>
    <section className="panel general-settings"><div className="section-kicker">THIS DEVICE</div><h2><HardDrive/>Local workspace</h2><p>Server files, runtimes and backups are stored in Yeek's application data folder. Java and memory are configured per server.</p></section>
-   <section className="panel appearance-settings"><div className="section-kicker">INTERFACE</div><h2><Palette/>Workspace appearance</h2><p>Colors identify actions, server states and tools throughout the workspace.</p><div className="semantic-swatches"><i/><i/><i/><i/><i/></div>
-    <div className="motion-setting"><span><b>Color mode</b><small>Choose the workspace appearance on this device.</small></span>
-     <div className="theme-options" aria-label="Color mode" role="group">
-      <button className="button secondary" aria-pressed={theme==='light'} onClick={()=>setTheme('light')}><Sun size={16}/> Light</button>
-      <button className="button secondary" aria-pressed={theme==='dark'} onClick={()=>setTheme('dark')}><Moon size={16}/> Dark</button>
-     </div>
-    </div>
+   <section className="panel appearance-settings"><div className="section-kicker">INTERFACE</div><h2><SlidersHorizontal/>Workspace comfort</h2><p>Yeek uses one illustrated Studio theme. Color marks software, server state and action type throughout the workspace.</p><div className="semantic-swatches" aria-label="Studio accent colors"><i/><i/><i/><i/><i/></div>
     <div className="motion-setting"><span><b>Reduce motion</b><small>Turn off decorative animation. System motion preferences are always respected.</small></span>
      <button role="switch" aria-label="Reduce motion" aria-checked={reduceMotion} className={'switch '+(reduceMotion?'on':'')} onClick={()=>setReduceMotion(!reduceMotion)}><i/></button>
     </div></section>
   </div></div>
 }
-function AboutPage({version}:{version:string}){return <div className="content"><PageHero title="About Yeek" subtitle="A modern server manager for Minecraft." icon={<Info/>}/><section className="panel about-page"><div className="about-logo"><img src={yeekLogo} alt="Yeek mascot"/><b>Yeek</b></div><h2>Yeek v{version}</h2><p>Manage Minecraft servers, files, Modrinth projects, and backups from one place.</p><small>Server files and profile settings are stored locally.</small></section></div>}
+function AboutPage({version}:{version:string}){
+ const beta=version.toLowerCase().includes('-beta.')
+ return <div className="content about-workspace"><PageHero title="About Yeek" subtitle="Your local Minecraft server studio." icon={<Info/>}/><section className="panel about-page">
+  <div className="about-identity"><img src={yeekLogo} alt="Yeek mascot"/><div><div className="section-kicker">YEEK STUDIO</div><h2>Made for your worlds.</h2><p>Build, run and care for Minecraft servers from one workspace on this PC.</p></div></div>
+  <div className="about-build-card"><div><span className={'about-channel '+(beta?'is-beta':'is-preview')}>{beta?'BETA BUILD':'LOCAL PREVIEW'}</span><h3>Yeek {version}</h3><p>{beta?'This build is for testing and feedback. Beta builds may change as the studio improves.':'This is a development preview of Yeek Studio.'}</p></div><span className="semantic-icon violet"><Package/></span></div>
+  <div className="about-facts"><div><b>Local by design</b><small>Server files, profiles, Java runtimes and backup archives stay on this device.</small></div><div><b>Updates</b><small>Settings lets you opt into Beta updates; stable-only checks remain the default.</small></div><div><b>Server safety</b><small>Yeek allows only one server process to run at a time.</small></div></div>
+ </section></div>
+}
 function RamDialog({server,close,act,onSave}:{server:YeekServer;close:()=>void;act:any;onSave:(p:{initialMemory:number;maxMemory:number})=>void}){
  const [a,setA]=useState(server.initialMemory),[b,setB]=useState(server.maxMemory)
  const dialog=useRef<HTMLDivElement>(null)

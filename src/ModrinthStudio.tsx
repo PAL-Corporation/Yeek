@@ -35,7 +35,7 @@ export function ModrinthStudio({server,act,notify}:{server?:YeekServer;act:Act;n
   useEffect(()=>{
     setKind(defaultKind(server));setChosen(null);setDetailOpen(false);setResults([]);setQuery('');setSearchedTerm('')
     setSuggestions([]);setFocused(false);setError('');setLoading(false);setActive(-1)
-  },[server?.id])
+  },[server?.id,server?.minecraftVersion,server?.software])
   useEffect(()=>{if(detailOpen){document.querySelector('.page-scroll')?.scrollTo(0,0);window.setTimeout(()=>detailHeading.current?.focus({preventScroll:true}),0)}else if(returnFocus.current){returnFocus.current=false;window.setTimeout(()=>input.current?.focus({preventScroll:true}),0)}},[detailOpen])
   useEffect(()=>setShowAllVersions(false),[chosen?.project_id])
   const search=async(term:string)=>{
@@ -52,7 +52,7 @@ export function ModrinthStudio({server,act,notify}:{server?:YeekServer;act:Act;n
     if(!server||!good)return
     void search('')
     return()=>{request.current++}
-  },[server?.id,kind])
+  },[server?.id,server?.minecraftVersion,server?.software,kind,good])
   useEffect(()=>{
     let live=true
     setSuggestions([]);setActive(-1)
