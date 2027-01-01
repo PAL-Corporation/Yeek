@@ -7,4 +7,5 @@ import './motion.css'
 import './workspace.css'
 import './polish.css'
 import './studio.css'
+import './renewal.css'
 ReactDOM.createRoot(document.getElementById('root')!).render(<React.StrictMode><App /></React.StrictMode>)

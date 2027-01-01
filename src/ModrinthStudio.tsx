@@ -81,7 +81,7 @@ export function ModrinthStudio({server,act,notify}:{server?:YeekServer;act:Act;n
   return <div className="content discovery-studio">
     <header className="discovery-heading">
       <div className="discovery-heading-icon"><Compass size={26}/></div>
-      <div><div className="section-kicker">CONTENT LIBRARY</div><h1>Discover</h1><p>Find projects for your selected Minecraft server.</p></div>
+        <div><div className="section-kicker">CONTENT LIBRARY</div><h1>Modrinth</h1><p>Find projects for your selected Minecraft server.</p></div>
     </header>
     <section className="discovery-shell">
       <div className="discovery-toolbar">

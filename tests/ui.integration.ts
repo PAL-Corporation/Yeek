@@ -62,6 +62,17 @@ app.whenReady().then(async () => {
       assert.ok(metrics && metrics.content <= metrics.width + 1, `${page} overflows at ${width}x${height}: ${JSON.stringify(metrics)}`)
     }
     if(width===1672){
+      await run(`document.querySelector('[aria-label="Instances"]').click()`)
+      await wait()
+      assert.ok(await run(`Boolean(document.querySelector('.instance-panel'))`),'Instance monitor renders')
+      await run(`document.querySelector('[aria-label="Notifications"]').click()`)
+      await wait()
+      assert.ok(await run(`Boolean(document.querySelector('.notification-popover'))`),'Notifications open')
+      await run(`window.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true}))`)
+      await wait()
+      await run(`document.querySelector('[aria-label="Home"]').click()`)
+      await wait()
+      assert.ok(await run(`Boolean(document.querySelector('.welcome-art')&&document.querySelector('.mascot-hit'))`),'Reference artwork and mascot interaction render')
       await run(`document.querySelector('[aria-label="Settings"]').click()`)
       await wait()
       await run(`document.querySelector('[aria-label="Reduce motion"]').click()`)
@@ -74,7 +85,7 @@ app.whenReady().then(async () => {
       assert.ok(await run(`document.activeElement.id==='global-search'`),'Workspace search shortcut')
       await run(`window.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true}));document.activeElement.blur()`)
     }
-    await run(`document.querySelector('[aria-label="Discover"]').click()`)
+    await run(`document.querySelector('[aria-label="Modrinth"]').click()`)
     await wait()
     assert.ok(await run(`Boolean(document.querySelector('.discovery-result'))`),'Discovery results at '+width)
     await run(`(() => {const el=document.querySelector('.discovery-search input');el.focus();Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(el,'test');el.dispatchEvent(new Event('input',{bubbles:true}))})()`)
