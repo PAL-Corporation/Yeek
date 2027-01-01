@@ -335,7 +335,7 @@ app.whenReady().then(async () => {
   assert.ok(await run(`Boolean(document.querySelector('.config-editor'))`),'Cancel preserves dirty editor when selecting another server through search')
   await run(`document.querySelector('[aria-label="Settings"]').click()`);await wait()
   assert.ok(await run(`Boolean(document.querySelector('.config-editor'))`),'Navigation guards dirty editor')
-  await run(`window.confirm=()=>true`)
+  await run(`window.confirm=()=>true;undefined`)
   await searchServer('Creative')
   assert.ok(await run(`document.querySelector('.server-workspace-page')&&!document.querySelector('.config-editor')&&document.querySelector('.server-detail-head')?.textContent.includes('Creative')`),'Confirmed cross-server selection closes the dirty editor and opens the requested world')
   assert.equal(await fs.readFile(join(serverRoot,servers[1].id,'config.yml'),'utf8'),'name: Creative\n','Switching must not overwrite another server')
