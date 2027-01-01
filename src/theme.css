@@ -114,6 +114,12 @@ html[data-theme="light"] .workspace-design .theme-options button[aria-pressed="t
 .local-user-current { display: flex; align-items: center; gap: 4px; margin-left: auto; color: var(--muted); font-size: 12px; }
 .local-user-create { width: 100%; }
 .local-user-dialog .modal-actions { margin-top: 16px; }
+/* Electron treats the title bar as draggable unless controls opt out. */
+.workspace-design .topbar .header-tools,
+.workspace-design .topbar .header-tools button,
+.workspace-design .topbar .notification-popover {
+  -webkit-app-region: no-drag;
+}
 .theme-options button[aria-pressed="true"] { border-color: var(--violet); }
 @media (max-width: 1100px) {
   .workspace-design .profile-chip .profile-avatar { display: grid; }

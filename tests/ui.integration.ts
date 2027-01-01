@@ -87,6 +87,8 @@ app.whenReady().then(async () => {
       }
     }
     if(width===1672){
+      const hitRegions=await run(`['[aria-label="Switch to light mode"]','[aria-label="Notifications"]'].map(selector=>getComputedStyle(document.querySelector(selector)).getPropertyValue('-webkit-app-region'))`)
+      assert.deepEqual(hitRegions,['no-drag','no-drag'],'Top-right controls receive native mouse clicks in the frameless window')
       await run(`document.querySelector('[aria-label="Switch to light mode"]').click()`);await wait()
       assert.equal(await run(`document.documentElement.dataset.theme`),'light','Light mode is applied')
       assert.equal(await run(`localStorage.getItem('yeek-theme')`),'light','Color mode is saved')
