@@ -2,18 +2,37 @@ import { app, BrowserWindow, ipcMain } from 'electron'
 import { registerYeekService } from '../electron/yeek-service'
 import { join } from 'node:path'
 import * as fs from 'node:fs/promises'
+import { randomUUID } from 'node:crypto'
 import assert from 'node:assert/strict'
 
 app.setPath('userData', process.env.YEEK_TEST_DATA!)
 app.whenReady().then(async () => {
   const root = process.cwd()
+  const serverRoot = join(process.env.YEEK_TEST_DATA!, 'servers')
+  await fs.mkdir(serverRoot, { recursive: true })
+  const servers = ['Survival','Creative'].map((name, i) => ({
+    id: randomUUID(), name, software: i ? 'Paper' : 'Fabric', minecraftVersion: '1.21.1',
+    initialMemory: 2, maxMemory: 4, eulaAccepted: true, installed: true,
+    favorite: false, backupHours: 0, createdAt: new Date().toISOString()
+  }))
+  for (const server of servers) {
+    await fs.mkdir(join(serverRoot, server.id), { recursive: true })
+    await fs.writeFile(join(serverRoot, server.id, 'server.properties'), 'online-mode=true\ndifficulty=normal\nmax-players=20\n')
+  }
+  await fs.writeFile(join(serverRoot, 'index.json'), JSON.stringify(servers))
   await registerYeekService(() => win)
+  ipcMain.removeHandler('server:versions')
+  ipcMain.handle('server:versions', () => ['1.21.1','1.20.4'])
   ipcMain.handle('app:version', () => 'test')
   ipcMain.handle('update:state', () => ({ status: 'not-available', currentVersion: 'test' }))
   ipcMain.handle('update:check', () => ({ status: 'not-available', currentVersion: 'test' }))
   const win = new BrowserWindow({ show: false, width: 1672, height: 941, useContentSize: true,
-    webPreferences: { preload: join(root, 'out/preload/preload.js'), contextIsolation: true, nodeIntegration: false, sandbox: false } })
+    webPreferences: { preload: join(root, 'out/preload/preload.js'), contextIsolation: true, nodeIntegration: false, sandbox: false, backgroundThrottling: false } })
   await win.loadFile(join(root, 'out/renderer/index.html'))
+  if (process.env.YEEK_TEST_SCREENSHOT) {
+    await win.webContents.insertCSS('*, *::before, *::after { animation-duration: .01ms !important; transition-duration: 0ms !important; }')
+    win.showInactive()
+  }
   const run = (code: string) => win.webContents.executeJavaScript(code)
   const wait = () => new Promise(resolve => setTimeout(resolve, 350))
   await run("localStorage.setItem('yeek-user','TestUser'); location.reload()")
@@ -28,6 +47,27 @@ app.whenReady().then(async () => {
       const metrics = await run(`(() => { const p = document.querySelector('.page-scroll'); return p && { width: p.clientWidth, content: p.scrollWidth } })()`)
       assert.ok(metrics && metrics.content <= metrics.width + 1, `${page} overflows at ${width}x${height}: ${JSON.stringify(metrics)}`)
     }
+    await run(`document.querySelector('[aria-label="Servers"]').click()`)
+    await wait()
+    await run(`[...document.querySelectorAll('.server-tabbar button')].find(b => b.textContent === 'Properties').click()`)
+    await wait()
+    const cards = await run(`[...document.querySelectorAll('.property-card')].map(e => ({width:e.clientWidth, content:e.scrollWidth}))`)
+    assert.ok(cards.length > 0 && cards.every((c: any) => c.content <= c.width + 1), 'Property cards overflow at ' + width)
+    if (width === 1672 && process.env.YEEK_TEST_SCREENSHOT) await fs.writeFile(process.env.YEEK_TEST_SCREENSHOT.replace('.png','-server.png'), (await win.webContents.capturePage()).toPNG())
+    await run(`document.querySelector('.server-manager-toolbar .button').click()`)
+    await wait()
+    assert.ok(await run(`Boolean(document.querySelector('[role="dialog"] .edition-card.selected'))`))
+    if (width === 1672 && process.env.YEEK_TEST_SCREENSHOT) await fs.writeFile(process.env.YEEK_TEST_SCREENSHOT.replace('.png','-wizard.png'), (await win.webContents.capturePage()).toPNG())
+    await run(`document.querySelector('.wizard-footer .primary').click()`)
+    await wait()
+    assert.ok(await run(`Boolean(document.querySelector('.memory-config'))`))
+    await run(`(() => { const input = document.querySelector('.wizard-field input'); Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(input,'Test World'); input.dispatchEvent(new Event('input',{bubbles:true})); })()`)
+    await wait()
+    await run(`document.querySelector('.wizard-footer .primary').click()`)
+    await wait()
+    assert.ok(await run(`Boolean(document.querySelector('.review-list'))`))
+    await run(`document.querySelector('[aria-label="Close server wizard"]').click()`)
+    await wait()
   }
   if (process.env.YEEK_TEST_SCREENSHOT) {
     win.setContentSize(1672, 941)

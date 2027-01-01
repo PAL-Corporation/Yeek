@@ -42,6 +42,7 @@ class YeekService{
   private starting=false
   private shuttingDown=false
   private stopping=new Map<string,Promise<void>>()
+  private propertyWrites=new Map<string,Promise<void>>()
   private started=new Map<string,number>()
   private schedulers=new Map<string,NodeJS.Timeout>()
   private statTimers=new Map<string,NodeJS.Timeout>()
@@ -197,7 +198,19 @@ class YeekService{
     void tick();this.statTimers.set(id,setInterval(()=>void tick(),5000))
   }
   private async properties(id:string):Promise<Record<string,string>>{this.get(id);const text=await fs.readFile(join(this.dir(id),'server.properties'),'utf8').catch(()=>''),out:Record<string,string>={};for(const line of text.split(/\r?\n/)){if(!line||/^[#!]/.test(line))continue;const i=line.search(/[=:]/);if(i>0)out[line.slice(0,i).trim()]=line.slice(i+1).trim()}return out}
-  private async setProperty(id:string,key:string,value:string){if(!/^[A-Za-z0-9_.-]+$/.test(key))throw new Error('Invalid property name.');const p=await this.properties(id);p[key]=String(value).replace(/[\r\n]/g,'');await fs.writeFile(join(this.dir(id),'server.properties'),Object.entries(p).map(([k,v])=>k+'='+v).join('\n')+'\n','utf8')}
+  private async setProperty(id:string,key:string,value:string){
+    this.get(id);if(!/^[A-Za-z0-9_.-]+$/.test(key))throw new Error('Invalid property name.')
+    const previous=this.propertyWrites.get(id)||Promise.resolve()
+    const write=previous.catch(()=>{}).then(async()=>{
+      const file=join(this.dir(id),'server.properties'),raw=await fs.readFile(file,'utf8').catch(()=>''),lines=raw.split(/\r?\n/)
+      const index=lines.findIndex(line=>!/^\s*[#!]/.test(line)&&line.split(/[=:]/,1)[0].trim()===key)
+      const entry=key+'='+String(value).replace(/[\r\n]/g,'')
+      if(index>=0)lines[index]=entry;else{if(lines.at(-1)==='')lines.pop();lines.push(entry)}
+      await fs.writeFile(file,lines.join('\n')+(lines.at(-1)===''?'':'\n'),'utf8')
+    })
+    this.propertyWrites.set(id,write)
+    try{await write}finally{if(this.propertyWrites.get(id)===write)this.propertyWrites.delete(id)}
+  }
   private async safePath(id:string,rel:string){
     const root=this.dir(id),cleanPath=String(rel||'').replace(/\\/g,'/').replace(/^\/+/,'')
     if(cleanPath&&(cleanPath.split('/').some(x=>x==='..'||x==='.')||/^[A-Za-z]:/.test(cleanPath)))throw new Error('That path is not allowed.')
