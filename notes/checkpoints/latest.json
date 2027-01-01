@@ -1,0 +1,14 @@
+{
+  "schema": 1,
+  "updatedAt": "2027-01-01T16:04:59.768Z",
+  "entries": [
+    {
+      "id": "20270101160451",
+      "author": "Codex",
+      "branch": "main",
+      "baseCommit": "167d4364ef23cfa367c79f75d4c6176e1f80a67c",
+      "checkpoint": "notes/checkpoints/20270101160451-codex-167d4364.json",
+      "createdAt": "2027-01-01T16:04:59.768Z"
+    }
+  ]
+}
