@@ -2,7 +2,7 @@ import { app, BrowserWindow, dialog, ipcMain, screen, shell } from 'electron'
 import { join } from 'node:path'
 import { autoUpdater } from 'electron-updater'
 import { registerYeekService } from './yeek-service'
-import { configureUpdateChannel } from './update-channel'
+import { configureUpdateChannel, stableReleaseUnavailableMessage } from './update-channel'
 app.setAppUserModelId('dev.yeek.launcher')
 let mainWindow: BrowserWindow | null = null
 let service: Awaited<ReturnType<typeof registerYeekService>> | null = null
@@ -41,9 +41,9 @@ function registerUpdater() {
     try { await autoUpdater.checkForUpdates() }
     catch (error) {
       const message = error instanceof Error ? error.message : String(error)
-      if (!betaUpdatesEnabled && /ERR_UPDATER_LATEST_VERSION_NOT_FOUND|Unable to find latest version on GitHub/.test(message)) {
-        setUpdateState({ status: 'not-available', currentVersion: app.getVersion(), message: 'No stable release is published yet. Enable Beta updates to try an early build.' })
-      } else setUpdateState({ status: 'error', currentVersion: app.getVersion(), error: message })
+      const stableMessage = betaUpdatesEnabled ? undefined : stableReleaseUnavailableMessage(message)
+      if (stableMessage) setUpdateState({ status: 'not-available', currentVersion: app.getVersion(), message: stableMessage })
+      else setUpdateState({ status: 'error', currentVersion: app.getVersion(), error: message })
     }
     return updateState
   })
