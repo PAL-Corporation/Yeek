@@ -75,6 +75,13 @@ app.whenReady().then(async () => {
   }
   const run = (code: string) => win.webContents.executeJavaScript(code)
   const wait = () => new Promise(resolve => setTimeout(resolve, 350))
+  const sendServerMetadata = (minecraftVersion: string, software = servers[0].software) => {
+    servers[0].minecraftVersion = minecraftVersion
+    servers[0].software = software
+    win.webContents.send('yeek:event', { type: 'servers', servers: servers.map(server => ({
+      ...server, status: 'Offline', directory: join(serverRoot, server.id), ready: false
+    })) })
+  }
   await run("localStorage.setItem('yeek-user','TestUser');localStorage.setItem('yeek-theme','light');location.reload()")
   await wait()
   assert.equal(await run(`document.querySelector('.workspace-loading')?.getAttribute('aria-busy')`),'true','A delayed local server read shows the workspace loading state')
@@ -176,12 +183,19 @@ app.whenReady().then(async () => {
       await run(`[...document.querySelectorAll('.project-install-button')].find(b=>b.getAttribute('aria-label')==='Install Test Project 1.11').click()`);await wait()
       assert.deepEqual(installedModrinth,[servers[0].id,'test1','version-11'],'Install sends the exact selected version ID to Electron')
       await run(`document.querySelector('.project-detail-back').click()`);await wait()
-      await run(`window.yeekAPI.updateServer('${servers[0].id}',{minecraftVersion:'1.20.4'})`);await wait()
+      sendServerMetadata('1.20.4');await wait()
       assert.ok(await run(`document.querySelector('.discovery-target')?.textContent.includes('1.20.4')`),'Selected server version refreshes in the Modrinth target')
       await run(`document.querySelector('.discovery-result').click()`);await wait()
       assert.deepEqual(lastVersionContext,['test1','1.20.4','Fabric','mod'],'A server version change refreshes compatible project versions without changing server ID')
       await run(`document.querySelector('.project-detail-back').click()`);await wait()
-      await run(`window.yeekAPI.updateServer('${servers[0].id}',{minecraftVersion:'1.21.1'})`);await wait()
+      sendServerMetadata('1.21.1');await wait()
+      sendServerMetadata('1.21.1','Paper');await wait()
+      assert.ok(await run(`document.querySelector('.discovery-target')?.textContent.includes('Paper')`),'Selected server software refreshes in the Modrinth target')
+      assert.equal(await run(`document.querySelector('.discovery-tabs button.active')?.textContent.trim()`),'Plugins','Server software change selects the matching project type')
+      await run(`document.querySelector('.discovery-result').click()`);await wait()
+      assert.deepEqual(lastVersionContext,['test1','1.21.1','Paper','plugin'],'A server software change refreshes compatible project versions without changing server ID')
+      await run(`document.querySelector('.project-detail-back').click()`);await wait()
+      sendServerMetadata('1.21.1','Fabric');await wait()
     }
     await run(`(() => {const el=document.querySelector('.discovery-search input');el.focus();Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(el,'test');el.dispatchEvent(new Event('input',{bubbles:true}))})()`)
     await new Promise(resolve=>setTimeout(resolve,700))
