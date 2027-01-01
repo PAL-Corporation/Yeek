@@ -12,16 +12,48 @@ app.whenReady().then(async () => {
     const img = new Image()
     img.src = 'data:image/webp;base64,${source}'
     await img.decode()
+    const original=document.createElement('canvas')
+    original.width=img.width;original.height=img.height
+    const originalCtx=original.getContext('2d')
+    originalCtx.drawImage(img,0,0)
+    const pixels=originalCtx.getImageData(0,0,original.width,original.height)
+    let left=original.width,top=original.height,right=0,bottom=0
+    for(let y=0;y<original.height;y++) for(let x=0;x<original.width;x++){
+      const at=(y*original.width+x)*4+3,alpha=pixels.data[at]
+      if(alpha<75)pixels.data[at]=0
+      if(alpha>=160){left=Math.min(left,x);right=Math.max(right,x);top=Math.min(top,y);bottom=Math.max(bottom,y)}
+    }
+    originalCtx.putImageData(pixels,0,0)
+    const mascot=document.createElement('canvas');mascot.width=mascot.height=512
+    const mc=mascot.getContext('2d'), scale=448/Math.max(right-left+1,bottom-top+1)
+    const w=(right-left+1)*scale,h=(bottom-top+1)*scale
+    mc.drawImage(original,left,top,right-left+1,bottom-top+1,(512-w)/2,(512-h)/2,w,h)
+    const mask=document.createElement('canvas');mask.width=mask.height=512
+    const maskCtx=mask.getContext('2d'),maskPixels=mc.getImageData(0,0,512,512)
+    for(let i=0;i<maskPixels.data.length;i+=4){
+      maskPixels.data[i]=maskPixels.data[i+1]=maskPixels.data[i+2]=255
+      maskPixels.data[i+3]=maskPixels.data[i+3]>110?255:0
+    }
+    maskCtx.putImageData(maskPixels,0,0)
+    const outline=document.createElement('canvas');outline.width=outline.height=512
+    const oc=outline.getContext('2d')
+    for(let i=0;i<32;i++){
+      const angle=i*Math.PI*2/32
+      oc.drawImage(mask,Math.cos(angle)*10,Math.sin(angle)*10)
+    }
+    oc.drawImage(mask,0,0)
+    oc.globalCompositeOperation='source-in'
+    const glow=oc.createLinearGradient(0,0,512,512)
+    glow.addColorStop(0,'#5af3ff');glow.addColorStop(.55,'#50cfff');glow.addColorStop(1,'#b481ff')
+    oc.fillStyle=glow;oc.fillRect(0,0,512,512)
+    const composed=document.createElement('canvas');composed.width=composed.height=512
+    const cc=composed.getContext('2d');cc.drawImage(outline,0,0);cc.drawImage(mascot,0,0)
     return [16,24,32,48,64,128,256].map(size => {
       const canvas = document.createElement('canvas')
       canvas.width = canvas.height = size
       const ctx = canvas.getContext('2d')
-      ctx.scale(size/256,size/256)
-      ctx.beginPath(); ctx.roundRect(5,5,246,246,54); ctx.clip()
-      const bg = ctx.createLinearGradient(0,0,256,256)
-      bg.addColorStop(0,'#303548'); bg.addColorStop(1,'#11131b')
-      ctx.fillStyle=bg; ctx.fillRect(0,0,256,256)
-      ctx.drawImage(img,14,10,228,228)
+      ctx.imageSmoothingQuality='high'
+      ctx.drawImage(composed,0,0,size,size)
       return canvas.toDataURL('image/png').split(',')[1]
     })
   })()`)
