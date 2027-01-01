@@ -6,6 +6,8 @@ import { WorldScene } from './WorldScene'
 import { SoftwareGlyph } from './SoftwareModel'
 import { StudioIcon } from './StudioIcon'
 import { useModalFocus } from './useModalFocus'
+import { LocalUserDialog } from './LocalUserDialog'
+import { readProfiles, sameProfile, saveProfiles, validProfileName } from './localProfiles'
 import { load as parseYaml } from 'js-yaml'
 import { parse as parseToml } from 'smol-toml'
 import { Grid2X2 } from 'lucide-react'
@@ -36,6 +38,26 @@ const fmtUptime=(n:number)=>{const h=Math.floor(n/3600),m=Math.floor(n%3600/60),
 function App(){
  const [page,setPage]=useState<Page>('Home'),[servers,setServers]=useState<YeekServer[]>([]),[serversLoaded,setServersLoaded]=useState(false),[selectedId,setSelectedId]=useState(''),[tab,setTab]=useState<Tab>('Overview')
  const [profile,setProfile]=useState(localStorage.getItem('yeek-user')||''),[loginName,setLoginName]=useState(localStorage.getItem('yeek-user')||''),[logged,setLogged]=useState(Boolean(localStorage.getItem('yeek-user')))
+ const [profiles,setProfiles]=useState(()=>readProfiles(localStorage))
+ const [userDialog,setUserDialog]=useState(false)
+ const [theme,setTheme]=useState<'dark'|'light'>(()=>localStorage.getItem('yeek-theme')==='light'?'light':'dark')
+ useEffect(()=>{document.documentElement.dataset.theme=theme;localStorage.setItem('yeek-theme',theme)},[theme])
+ useEffect(()=>{if(profile)saveProfiles(localStorage,profiles,profile)},[profiles,profile])
+ const selectProfile=(name:string,add=false)=>{
+  if(!canNavigate())return
+  if(add)setProfiles([...profiles,name])
+  setProfile(name);setLoginName(name);setLogged(true);setUserDialog(false);setPopover(null);setPage('Home');setTab('Overview')
+ }
+ const createProfile=(name:string)=>{
+  if(!validProfileName(name)||profiles.some(p=>sameProfile(p,name))||!canNavigate())return
+  selectProfile(name,true)
+ }
+ const renameProfile=(name:string):string=>{
+  if(!validProfileName(name))return 'Use 3–16 letters, numbers or underscores.'
+  if(profiles.some(p=>!sameProfile(p,profile)&&sameProfile(p,name)))return 'A local user with this name already exists.'
+  setProfiles(profiles.map(p=>sameProfile(p,profile)?name:p));setProfile(name);setLoginName(name)
+  return ''
+ }
  const [notice,setNotice]=useState(''),[busy,setBusy]=useState(''),[progress,setProgress]=useState<{id:string;message:string;percent:number|null}|null>(null)
  const [stats,setStats]=useState<Stats|null>(null),[consoleText,setConsoleText]=useState(''),[showCreate,setShowCreate]=useState(false),[ramOpen,setRamOpen]=useState(false),[maximized,setMaximized]=useState(false)
  const [appVersion,setAppVersion]=useState('0.1.1'),[update,setUpdate]=useState<UpdateState>({status:'checking',currentVersion:'0.1.1'})
@@ -96,7 +118,7 @@ function App(){
   ].slice(0,10)
  },[search,servers])
  useEffect(()=>{const key=(e:KeyboardEvent)=>{if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='k'){e.preventDefault();document.getElementById('global-search')?.focus();setQueryOpen(true)}if(e.key==='Escape')setQueryOpen(false)};window.addEventListener('keydown',key);return()=>window.removeEventListener('keydown',key)},[])
- if(!logged)return <Login username={loginName} setUsername={setLoginName} onLogin={()=>{const name=loginName.trim();if(!name)return;setProfile(name);localStorage.setItem('yeek-user',name);setLogged(true)}}/>
+ if(!logged)return <Login username={loginName} setUsername={setLoginName} onLogin={()=>{const name=loginName.trim();if(!validProfileName(name))return;const existing=profiles.find(p=>sameProfile(p,name));if(existing)selectProfile(existing);else createProfile(name)}}/>
  return <div className="app-shell workspace-design" data-page={page}>
   <aside className="sidebar">
    <div className="brand"><img className="brand-mascot" src={yeekLogo} alt="Yeek mascot"/><div className="brand-lockup"><div className="brand-name">Yeek</div><small>Server studio</small></div></div>
@@ -105,8 +127,8 @@ function App(){
    </div>)}</nav>
    <div className="sidebar-bottom"><div className="sidebar-status"><i className={!serversLoaded?'is-loading':''}/><span>{!serversLoaded?'Loading workspace':servers.some(s=>s.status==='Online')?'Server running':'Workspace ready'}</span></div>
     <div className="profile-menu-wrap" onBlur={e=>{if(!e.currentTarget.contains(e.relatedTarget as Node)&&popover==='profile')setPopover(null)}}>
-     {popover==='profile'&&<div className="profile-popover studio-popover"><button onClick={()=>go('Settings')}><Settings size={16}/> Profile settings</button><button onClick={()=>{setLogged(false);setPopover(null)}}><UserRound size={16}/> Switch local profile</button></div>}
-     <button className="profile-chip" aria-expanded={popover==='profile'} onClick={()=>setPopover(popover==='profile'?null:'profile')}><span className="profile-avatar">{profile.slice(0,1).toUpperCase()}</span><span><b>{profile}</b><small>Local profile</small></span><ChevronDown size={16}/></button>
+     {popover==='profile'&&<div className="profile-popover studio-popover"><button onClick={()=>go('Settings')}><Settings size={16}/> Profile settings</button><button onClick={()=>{setPopover(null);setUserDialog(true)}}><UserRound size={16}/> Switch local users</button></div>}
+     <button className="profile-chip" aria-label="Profile menu" title="Profile menu" aria-expanded={popover==='profile'} onClick={()=>setPopover(popover==='profile'?null:'profile')}><span className="profile-avatar">{profile.slice(0,1).toUpperCase()}</span><span><b>{profile}</b><small>Local profile</small></span><ChevronDown size={16}/></button>
     </div>
    </div>
    <div className="sidebar-footer"><span>v{appVersion}</span><span>Yeek Studio</span></div>
@@ -124,7 +146,7 @@ function App(){
     <div className="header-tools" onBlur={e=>{if(!e.currentTarget.contains(e.relatedTarget as Node)&&popover==='notifications')setPopover(null)}}>
      <button className="header-tool notification-button" aria-label="Notifications" aria-expanded={popover==='notifications'} onClick={()=>{setPopover(popover==='notifications'?null:'notifications');if(popover!=='notifications')setActivity(v=>v.map(a=>({...a,read:true})))}}><Bell size={19}/>{activity.some(a=>!a.read)&&<i>{activity.filter(a=>!a.read).length}</i>}</button>
      {popover==='notifications'&&<div className="studio-popover notification-popover"><div className="popover-heading"><b>Notifications</b><button onClick={()=>setActivity([])} disabled={!activity.length}>Clear</button></div>{activity.length?activity.map(a=><div className="notification-row" key={a.id}><Activity size={16}/><span>{a.message}<small>{new Date(a.time).toLocaleTimeString([], {hour:'2-digit',minute:'2-digit'})}</small></span></div>):<p>No notifications yet.</p>}</div>}
-     <button className="header-tool" aria-label={reduceMotion?'Enable ambient motion':'Reduce ambient motion'} title={reduceMotion?'Enable ambient motion':'Reduce ambient motion'} onClick={()=>setReduceMotion(!reduceMotion)}>{reduceMotion?<Moon size={19}/>:<Sun size={19}/>}</button>
+     <button className="header-tool" aria-label={theme==='dark'?'Switch to light mode':'Switch to dark mode'} title={theme==='dark'?'Switch to light mode':'Switch to dark mode'} onClick={()=>setTheme(theme==='dark'?'light':'dark')}>{theme==='dark'?<Sun size={19}/>:<Moon size={19}/>}</button>
      <div className="window-controls"><button aria-label="Minimize" onClick={()=>window.yeekAPI.window.minimize()}><Minus size={18}/></button><button aria-label="Maximize" onClick={()=>{window.yeekAPI.window.toggleMaximize();setMaximized(!maximized)}}><Square size={15}/></button><button aria-label="Close" onClick={()=>window.yeekAPI.window.close()}><X size={19}/></button></div>
     </div>
    </header>
@@ -135,12 +157,13 @@ function App(){
     {page==='Servers'&&<ServersPage servers={servers} activeId={servers.find(s=>s.status==='Online')?.id} server={server} onSelect={selectServer} onToggleFavorite={toggleFavorite} onDelete={deleteServer} create={()=>setShowCreate(true)} tab={tab} setTab={changeTab} act={act} notify={notify} progress={progress} stats={stats} consoleText={consoleText} setConsoleText={setConsoleText} openRam={()=>setRamOpen(true)} setPage={go}/>}
     {page==='Modrinth'&&<><ServerContext servers={servers} selected={server?.id} onSelect={selectServer} onBack={()=>go('Servers')}/><ModrinthStudio server={server} notify={notify} act={act}/></>}
     {page==='Backup & Restore'&&<><ServerContext servers={servers} selected={server?.id} onSelect={selectServer} onBack={()=>go('Servers')}/><BackupsPage server={server} act={act} notify={notify}/></>}
-    {page==='Settings'&&<SettingsPage profile={profile} setProfile={v=>{setProfile(v);localStorage.setItem('yeek-user',v)}} reduceMotion={reduceMotion} setReduceMotion={setReduceMotion} betaUpdates={betaUpdates} onBetaUpdatesChange={updateBetaPreference} update={update} onCheckUpdate={()=>void checkForUpdates()} onDownloadUpdate={()=>void window.yeekAPI.downloadUpdate()} onInstallUpdate={installUpdate}/>}
+    {page==='Settings'&&<SettingsPage key={profile} profile={profile} setProfile={renameProfile} theme={theme} setTheme={setTheme} reduceMotion={reduceMotion} setReduceMotion={setReduceMotion} betaUpdates={betaUpdates} onBetaUpdatesChange={updateBetaPreference} update={update} onCheckUpdate={()=>void checkForUpdates()} onDownloadUpdate={()=>void window.yeekAPI.downloadUpdate()} onInstallUpdate={installUpdate}/>}
     {page==='About'&&<AboutPage version={appVersion}/>}
     </>}
    </div>
   </main>
   {showCreate&&<CreateServerDialog close={()=>setShowCreate(false)} act={act} onCreated={s=>{setServers(v=>[s,...v.filter(x=>x.id!==s.id)]);setSelectedId(s.id);setShowCreate(false);setPage('Servers');setTab('Overview');notify('Server created and installed')}}/>}
+  {userDialog&&<LocalUserDialog profiles={profiles} active={profile} close={()=>setUserDialog(false)} select={selectProfile} create={createProfile}/>}
   {ramOpen&&server&&<RamDialog server={server} close={()=>setRamOpen(false)} act={act} onSave={patch=>{setServers(v=>v.map(s=>s.id===server.id?{...s,...patch}:s));setRamOpen(false)}}/>}
 {busy&&<div className="busy-overlay"><div className="busy-card"><LoaderCircle className="spin"/><b>{busy}</b>{progress&&<><small>{progress.message}</small><div className="progress-track"><i className={progress.percent===null?'indeterminate-progress':undefined} style={{width:progress.percent===null?'25%':progress.percent+'%'}}/></div>{progress.percent!==null&&<small>{progress.percent}%</small>}</>}</div></div>}
   {notice&&!busy&&<div className="toast"><Check size={17}/>{notice}</div>}
@@ -393,17 +416,24 @@ function UpdateCard({update,betaUpdates,onCheck,onDownload,onInstall}:{update:Up
   <div className="update-actions">{update.status==='available'&&<button className="button primary" onClick={onDownload}><Download size={15}/>Download update</button>}{update.status==='downloaded'&&<button className="button primary" onClick={onInstall}><RefreshCw size={15}/>Restart and install</button>}{update.status!=='downloading'&&update.status!=='downloaded'&&<button className="button secondary" disabled={update.status==='checking'} onClick={onCheck}><RefreshCw size={14}/>Check for updates</button>}</div>
  </div>
 }
-function SettingsPage({profile,setProfile,reduceMotion,setReduceMotion,betaUpdates,onBetaUpdatesChange,update,onCheckUpdate,onDownloadUpdate,onInstallUpdate}:{profile:string;setProfile:(v:string)=>void;reduceMotion:boolean;setReduceMotion:(v:boolean)=>void;betaUpdates:boolean;onBetaUpdatesChange:(enabled:boolean)=>void;update:UpdateState;onCheckUpdate:()=>void;onDownloadUpdate:()=>void;onInstallUpdate:()=>void}){
+function SettingsPage({profile,setProfile,theme,setTheme,reduceMotion,setReduceMotion,betaUpdates,onBetaUpdatesChange,update,onCheckUpdate,onDownloadUpdate,onInstallUpdate}:{profile:string;setProfile:(v:string)=>string;theme:'dark'|'light';setTheme:(v:'dark'|'light')=>void;reduceMotion:boolean;setReduceMotion:(v:boolean)=>void;betaUpdates:boolean;onBetaUpdatesChange:(enabled:boolean)=>void;update:UpdateState;onCheckUpdate:()=>void;onDownloadUpdate:()=>void;onInstallUpdate:()=>void}){
  const [name,setName]=useState(profile)
- const valid=/^[A-Za-z0-9_]{3,16}$/.test(name)
+ const [nameError,setNameError]=useState('')
+ const valid=validProfileName(name)
  return <div className="content settings-workspace"><PageHero title="Settings" subtitle="Manage your local profile and Yeek updates." icon={<Settings/>}/>
   <div className="settings-grid">
-   <section className="panel profile-settings"><div className="section-kicker">LOCAL PROFILE</div><h2><UserRound/>Profile</h2><div className="profile-settings-body"><div className="avatar-large"><img src={yeekLogo} alt=""/></div><div className="profile-edit"><label htmlFor="profile-name">Display name</label><input id="profile-name" value={name} maxLength={16} onChange={e=>setName(e.target.value)}/><small>3–16 letters, numbers or underscores.</small><button className="button primary" disabled={!valid||name===profile} onClick={()=>setProfile(name)}>Save profile</button></div></div></section>
+   <section className="panel profile-settings"><div className="section-kicker">LOCAL PROFILE</div><h2><UserRound/>Profile</h2><div className="profile-settings-body"><div className="avatar-large"><img src={yeekLogo} alt=""/></div><div className="profile-edit"><label htmlFor="profile-name">Display name</label><input id="profile-name" value={name} maxLength={16} onChange={e=>{setName(e.target.value);setNameError('')}}/><small>3–16 letters, numbers or underscores.</small>{nameError&&<small role="alert">{nameError}</small>}<button className="button primary" disabled={!valid||name===profile} onClick={()=>setNameError(setProfile(name))}>Save profile</button></div></div></section>
    <section className="panel latest-settings"><div className="section-kicker">UPDATE CHANNEL</div><h2><Bell/>Updates</h2><UpdateCard update={update} betaUpdates={betaUpdates} onCheck={onCheckUpdate} onDownload={onDownloadUpdate} onInstall={onInstallUpdate}/>
     <div className="motion-setting update-channel-preference"><span><b>Beta updates <em className={'channel-state '+(betaUpdates?'is-beta':'')}>{betaUpdates?'ON':'OFF'}</em></b><small id="beta-updates-help">On checks for early, less-tested Beta builds. Off checks stable releases only.</small></span><button role="switch" aria-label="Beta updates" aria-describedby="beta-updates-help" aria-checked={betaUpdates} className={'switch '+(betaUpdates?'on':'')} disabled={update.status==='checking'||update.status==='downloading'||update.status==='downloaded'} onClick={()=>onBetaUpdatesChange(!betaUpdates)}><i/></button></div>
    </section>
    <section className="panel general-settings"><div className="section-kicker">THIS DEVICE</div><h2><HardDrive/>Local workspace</h2><p>Server files, runtimes and backups are stored in Yeek's application data folder. Java and memory are configured per server.</p></section>
    <section className="panel appearance-settings"><div className="section-kicker">INTERFACE</div><h2><Palette/>Workspace appearance</h2><p>Colors identify actions, server states and tools throughout the workspace.</p><div className="semantic-swatches"><i/><i/><i/><i/><i/></div>
+    <div className="motion-setting"><span><b>Color mode</b><small>Choose the workspace appearance on this device.</small></span>
+     <div className="theme-options" aria-label="Color mode" role="group">
+      <button className="button secondary" aria-pressed={theme==='light'} onClick={()=>setTheme('light')}><Sun size={16}/> Light</button>
+      <button className="button secondary" aria-pressed={theme==='dark'} onClick={()=>setTheme('dark')}><Moon size={16}/> Dark</button>
+     </div>
+    </div>
     <div className="motion-setting"><span><b>Reduce motion</b><small>Turn off decorative animation. System motion preferences are always respected.</small></span>
      <button role="switch" aria-label="Reduce motion" aria-checked={reduceMotion} className={'switch '+(reduceMotion?'on':'')} onClick={()=>setReduceMotion(!reduceMotion)}><i/></button>
     </div></section>
