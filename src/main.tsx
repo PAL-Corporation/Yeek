@@ -11,4 +11,5 @@ import './renewal.css'
 import './studio-refinement.css'
 import './theme.css'
 import './valley-studio.css'
+import './rebuild-studio.css'
 ReactDOM.createRoot(document.getElementById('root')!).render(<React.StrictMode><App /></React.StrictMode>)
