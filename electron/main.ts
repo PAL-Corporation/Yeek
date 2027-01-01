@@ -2,6 +2,7 @@ import { app, BrowserWindow, dialog, ipcMain, screen } from 'electron'
 import { join } from 'node:path'
 import { autoUpdater } from 'electron-updater'
 import { registerYeekService } from './yeek-service'
+app.setAppUserModelId('dev.yeek.launcher')
 let mainWindow: BrowserWindow | null = null
 let service: Awaited<ReturnType<typeof registerYeekService>> | null = null
 let quitReady = false
@@ -53,6 +54,7 @@ function createWindow() {
     width: Math.min(1600, screenWidth), height: Math.min(940, screenHeight),
     minWidth: Math.min(560, screenWidth), minHeight: Math.min(480, screenHeight),
     frame: false, backgroundColor: '#08090b', show: false, title: 'Yeek',
+    icon: app.isPackaged ? join(process.resourcesPath, 'icon.ico') : join(app.getAppPath(), 'build', 'icon.ico'),
     webPreferences: { preload: join(__dirname, '../preload/preload.js'), contextIsolation: true, nodeIntegration: false, sandbox: false }
   })
   mainWindow.once('ready-to-show', () => mainWindow?.show())

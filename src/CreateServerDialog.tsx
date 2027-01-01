@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
-import { ArrowLeft, ArrowRight, Box, Check, CircleAlert, Cpu, Layers3, LoaderCircle, MemoryStick, Package, RefreshCw, Server, ShieldCheck, Sparkles, X, Zap } from 'lucide-react'
+import { ArrowLeft, ArrowRight, Box, Check, CircleAlert, Cpu, Download, Layers3, LoaderCircle, MemoryStick, Package, RefreshCw, Server, ShieldCheck, Sparkles, X, Zap } from 'lucide-react'
 import type { Sw, YeekServer } from './App'
+import { SoftwareModel } from './SoftwareModel'
 
 const editions: { id: Sw; description: string; detail: string; icon: typeof Box; color: string }[] = [
   { id: 'Paper', description: 'Optimized multiplayer', detail: 'Bukkit and Paper plugins', icon: Zap, color: '#78b7ff' },
@@ -11,16 +12,7 @@ const editions: { id: Sw; description: string; detail: string; icon: typeof Box;
 ]
 const steps = ['Server software', 'World setup', 'Review & install']
 
-function BlockPreview({ color }: { color: string }) {
-  return <div className="block-stage" style={{ '--block-color': color } as React.CSSProperties} aria-hidden="true">
-    <div className="block-shadow" />
-    <div className="voxel">
-      <div className="voxel-face voxel-front"><i/><i/><i/><i/></div>
-      <div className="voxel-face voxel-side"><i/><i/><i/><i/></div>
-      <div className="voxel-face voxel-top"><i/><i/><i/><i/></div>
-    </div>
-  </div>
-}
+type JavaStatus = { major:number; ready:boolean; managed:boolean; canInstall:boolean }
 
 export function CreateServerDialog({ close, act, onCreated }: {
   close: () => void
@@ -38,6 +30,11 @@ export function CreateServerDialog({ close, act, onCreated }: {
   const [maximum, setMaximum] = useState(4)
   const [eula, setEula] = useState(false)
   const [submitting, setSubmitting] = useState(false)
+  const [java, setJava] = useState<JavaStatus|null>(null)
+  const [javaError, setJavaError] = useState('')
+  const [javaBusy, setJavaBusy] = useState(false)
+  const [javaProgress, setJavaProgress] = useState<{message:string;percent:number|null}|null>(null)
+  const [javaRetry, setJavaRetry] = useState(0)
   const heading = useRef<HTMLHeadingElement>(null)
   const selected = editions.find(e => e.id === software)!
   const nameValid = name.trim().length >= 2
@@ -51,14 +48,32 @@ export function CreateServerDialog({ close, act, onCreated }: {
     }).catch((error: unknown) => { if (live) setVersionError(String(error)) })
     return () => { live = false }
   }, [software, retry])
+  useEffect(() => {
+    let live = true
+    setJava(null); setJavaError('')
+    if (version) void window.yeekAPI.javaStatus(software, version)
+      .then((status:JavaStatus) => { if (live) setJava(status) })
+      .catch((error:unknown) => { if (live) setJavaError(String(error)) })
+    return () => { live = false }
+  }, [software, version, javaRetry])
+  useEffect(() => window.yeekAPI.onEvent((event:{type:string;message:string;percent:number|null}) => {
+    if (event.type === 'runtime-progress') setJavaProgress({message:event.message,percent:event.percent})
+  }), [])
+  const installJava = async () => {
+    if (!version || javaBusy) return
+    setJavaBusy(true); setJavaError(''); setJavaProgress({message:'Preparing Java download',percent:null})
+    try { setJava(await window.yeekAPI.installJava(software,version)) }
+    catch (error) { setJavaError(error instanceof Error ? error.message : String(error)) }
+    finally { setJavaBusy(false); setJavaProgress(null) }
+  }
   useEffect(() => { heading.current?.focus() }, [step])
   useEffect(() => {
     const key = (event: KeyboardEvent) => {
-      if (event.key === 'Escape' && !submitting) { event.stopPropagation(); close() }
+      if (event.key === 'Escape' && !submitting && !javaBusy) { event.stopPropagation(); close() }
     }
     window.addEventListener('keydown', key)
     return () => window.removeEventListener('keydown', key)
-  }, [close, submitting])
+  }, [close, submitting, javaBusy])
 
   const install = async () => {
     if (!nameValid || !memoryValid || !version || !eula || submitting) return
@@ -75,7 +90,7 @@ export function CreateServerDialog({ close, act, onCreated }: {
     <section className="server-wizard" role="dialog" aria-modal="true" aria-labelledby="wizard-title" style={{ '--block-color': selected.color } as React.CSSProperties}>
       <aside className="wizard-rail">
         <div className="wizard-mark"><Server size={19}/> Server studio</div>
-        <BlockPreview color={selected.color}/>
+        <SoftwareModel software={software} color={selected.color}/>
         <div className="wizard-rail-copy"><span className="section-kicker">NEW SERVER</span><h2>{software}</h2><p>{selected.detail}</p></div>
         <ol className="wizard-steps">
           {steps.map((label, index) => <li key={label} className={index === step ? 'current' : index < step ? 'complete' : ''}>
@@ -84,7 +99,7 @@ export function CreateServerDialog({ close, act, onCreated }: {
         </ol>
       </aside>
       <div className="wizard-main">
-        <div className="wizard-top"><span>CREATE SERVER <b> / </b> STEP {step + 1} OF 3</span><button className="mini-icon" aria-label="Close server wizard" disabled={submitting} onClick={close}><X size={19}/></button></div>
+        <div className="wizard-top"><span>CREATE SERVER <b> / </b> STEP {step + 1} OF 3</span><button className="mini-icon" aria-label="Close server wizard" disabled={submitting || javaBusy} onClick={close}><X size={19}/></button></div>
         <div className="wizard-body" key={step}>
           <h1 id="wizard-title" tabIndex={-1} ref={heading}>{step === 0 ? 'Choose your server engine' : step === 1 ? 'Configure your server' : 'Ready to install?'}</h1>
           <p className="wizard-intro">{step === 0 ? 'Choose the software that fits your world and the version your players use.' : step === 1 ? 'Give your server a name and set its Java memory allocation.' : 'Review the installation settings and accept the Minecraft EULA to continue.'}</p>
@@ -102,6 +117,15 @@ export function CreateServerDialog({ close, act, onCreated }: {
           </>}
           {step === 1 && <>
             <label className="wizard-field">Server name<input autoFocus value={name} maxLength={48} onChange={e => setName(e.target.value)} placeholder="e.g. Survival Realm"/><small>Use at least two characters. You can rename it later.</small></label>
+            <div className={'runtime-card '+(java?.ready?'runtime-ready':'')}>
+              <div className="runtime-symbol"><Cpu size={21}/></div>
+              <div className="runtime-copy"><b>{java ? 'Java '+java.major+' runtime' : 'Checking Java runtime'}</b>
+                <small>{javaBusy ? javaProgress?.message : javaError ? javaError : java?.ready ? (java.managed?'Managed by Yeek · Ready':'Installed on this PC · Ready') : java ? 'Required for '+software+' '+version : 'Scanning this PC for a compatible runtime.'}</small>
+                {javaBusy && <div className="runtime-progress"><i style={{width:(javaProgress?.percent??20)+'%'}}/></div>}
+              </div>
+              {javaBusy ? <LoaderCircle className="spin" size={18}/> : javaError ? <button className="runtime-action" onClick={()=>setJavaRetry(n=>n+1)}><RefreshCw size={15}/> Retry</button> :
+                java && !java.ready && (java.canInstall ? <button className="runtime-action" onClick={()=>void installJava()}><Download size={15}/> Install Java</button> : <small>Install Java {java.major} and set JAVA_HOME.</small>)}
+            </div>
             <div className="memory-config"><div className="memory-heading"><MemoryStick size={20}/><b>Java memory</b><span>{maximum} GB maximum</span></div>
               <div className="wizard-field-grid">
                 <label className="wizard-field">Initial RAM (GB)<input type="number" min={1} max={64} value={initial} onChange={e => setInitial(Number(e.target.value))}/></label>
@@ -117,14 +141,15 @@ export function CreateServerDialog({ close, act, onCreated }: {
               <div><Server size={19}/><span>Server name</span><b>{name}</b><button onClick={() => setStep(1)}>Edit</button></div>
               <div><Box size={19}/><span>Software</span><b>{software} · {version}</b><button onClick={() => setStep(0)}>Edit</button></div>
               <div><Cpu size={19}/><span>Java memory</span><b>{initial}–{maximum} GB</b><button onClick={() => setStep(1)}>Edit</button></div>
+              <div><ShieldCheck size={19}/><span>Runtime</span><b>Java {java?.major} · Ready</b><button onClick={() => setStep(1)}>Edit</button></div>
             </div>
-            <div className="review-note"><ShieldCheck size={20}/><p>Yeek will download the official server software and a compatible Java runtime if needed. Installation requires internet access.</p></div>
+            <div className="review-note"><ShieldCheck size={20}/><p>Yeek will download the official server software. Installation requires internet access.</p></div>
             <label className="wizard-consent"><input type="checkbox" checked={eula} onChange={e => setEula(e.target.checked)}/><span>I have read and accept the <a href="https://www.minecraft.net/eula" target="_blank" rel="noreferrer">Minecraft EULA</a> for this server.</span></label>
           </>}
         </div>
         <footer className="wizard-footer">
-          <button className="button secondary" disabled={submitting} onClick={() => step ? setStep(step - 1) : close()}>{step > 0 && <ArrowLeft size={16}/>} {step ? 'Back' : 'Cancel'}</button>
-          {step < 2 ? <button className="button primary" disabled={step === 0 ? !version : !nameValid || !memoryValid} onClick={() => setStep(step + 1)}>Continue <ArrowRight size={16}/></button> :
+          <button className="button secondary" disabled={submitting || javaBusy} onClick={() => step ? setStep(step - 1) : close()}>{step > 0 && <ArrowLeft size={16}/>} {step ? 'Back' : 'Cancel'}</button>
+          {step < 2 ? <button className="button primary" disabled={step === 0 ? !version : !nameValid || !memoryValid || !java?.ready || javaBusy} onClick={() => setStep(step + 1)}>Continue <ArrowRight size={16}/></button> :
             <button className="button primary" disabled={!eula || submitting} onClick={() => void install()}><Check size={16}/> Install server</button>}
         </footer>
       </div>

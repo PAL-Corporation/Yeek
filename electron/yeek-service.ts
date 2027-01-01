@@ -1,13 +1,14 @@
 import { app, BrowserWindow, dialog, ipcMain } from 'electron'
-import { spawn, spawnSync, type ChildProcessWithoutNullStreams } from 'node:child_process'
+import { spawn, spawnSync, execFile, type ChildProcessWithoutNullStreams } from 'node:child_process'
 import { createHash, randomUUID } from 'node:crypto'
 import { createReadStream, createWriteStream } from 'node:fs'
 import * as fs from 'node:fs/promises'
-import { basename, extname, join, relative, resolve, sep } from 'node:path'
+import { basename, dirname, delimiter, extname, join, relative, resolve, sep } from 'node:path'
+import { promisify } from 'node:util'
+import { requiredJava, parseJavaMajor, type Software } from './java-policy'
 import { Readable, Transform } from 'node:stream'
 import { pipeline } from 'node:stream/promises'
 
-type Software = 'Paper' | 'Fabric' | 'Vanilla' | 'Forge' | 'NeoForge'
 type Server = { id:string; name:string; software:Software; minecraftVersion:string; initialMemory:number; maxMemory:number; eulaAccepted:boolean; createdAt:string; installed:boolean; installedVersion?:string; backupHours:number; favorite:boolean }
 type PublicServer = Server & { status:'Offline'|'Online'; directory:string; pid?:number }
 type Backup = { id:string; serverId:string; name:string; file:string; createdAt:string; size:number; automatic:boolean }
@@ -17,7 +18,7 @@ const agent=`Yeek/${app.getVersion()} (https://github.com/yeekdev/Yeek)`
 const q=(s:string)=>"'" + s.replace(/'/g,"''") + "'"
 const clean=(s:string)=>String(s||'').trim().replace(/[<>:"/\\|?*\x00-\x1f]/g,'-').replace(/[. ]+$/g,'').slice(0,48)||'Yeek Server'
 const valid=(id:string)=>{if(!/^[a-f0-9-]{36}$/i.test(id))throw new Error('Invalid server identifier.')}
-const javaFor=(v:string)=>{const p=v.split('.').map(Number);return p[1]<17?8:p[1]===17?16:p[1]<20||(p[1]===20&&(p[2]||0)<5)?17:21}
+const execFileAsync=promisify(execFile)
 async function powershell(script:string,cwd?:string):Promise<string>{return new Promise((resolvePromise,reject)=>{const c=spawn('powershell.exe',['-NoLogo','-NoProfile','-NonInteractive','-ExecutionPolicy','Bypass','-EncodedCommand',Buffer.from("$ProgressPreference='SilentlyContinue';"+script,'utf16le').toString('base64')],{cwd,windowsHide:true});let out='',err='';c.stdout.setEncoding('utf8');c.stderr.setEncoding('utf8');c.stdout.on('data',x=>out+=x);c.stderr.on('data',x=>err+=x);c.on('error',reject);c.on('close',n=>n===0?resolvePromise(out.trim()):reject(new Error(err.trim()||out.trim()||'PowerShell failed: '+n)))})}
 async function extractZip(file:string,destination:string){await powershell('$ErrorActionPreference="Stop";Add-Type -AssemblyName System.IO.Compression.FileSystem;[System.IO.Compression.ZipFile]::ExtractToDirectory('+q(file)+','+q(destination)+')')}
 async function json<T>(url:string):Promise<T>{const r=await fetch(url,{headers:{'User-Agent':agent,Accept:'application/json'},signal:AbortSignal.timeout(60000)});if(!r.ok)throw new Error('Request failed ('+r.status+'): '+url);return await r.json() as T}
@@ -31,7 +32,6 @@ async function verifyHash(file:string,hashes:Record<string,string>|undefined,lab
   if(digest!==hashes?.[algorithm]?.toLowerCase())throw new Error(label+' failed '+algorithm.toUpperCase()+' verification.')
 }
 function versionSort(a:string,b:string){const x=a.split(/[.-]/).map(Number),y=b.split(/[.-]/).map(Number);for(let i=0;i<Math.max(x.length,y.length);i++)if((x[i]||0)!==(y[i]||0))return(y[i]||0)-(x[i]||0);return 0}
-function javaMajor(text:string):number|null{const m=text.match(/version\s+"?(\d+)(?:\.(\d+))?/i);return m?(Number(m[1])===1?Number(m[2]):Number(m[1])):null}
 
 class YeekService{
   private root=join(app.getPath('userData'),'servers')
@@ -43,9 +43,11 @@ class YeekService{
   private shuttingDown=false
   private stopping=new Map<string,Promise<void>>()
   private propertyWrites=new Map<string,Promise<void>>()
+  private backupQueue=new Map<string,Promise<Backup>>()
   private started=new Map<string,number>()
   private schedulers=new Map<string,NodeJS.Timeout>()
   private statTimers=new Map<string,NodeJS.Timeout>()
+  private javaInstalls=new Map<number,Promise<string>>()
   constructor(private window:()=>BrowserWindow|null){}
   hasActiveServer(){return this.starting||this.running.size>0}
   async shutdown(){
@@ -60,6 +62,8 @@ class YeekService{
     try{this.servers=(JSON.parse(await fs.readFile(join(this.root,'index.json'),'utf8')) as Server[]).map(s=>({...s,favorite:Boolean(s.favorite)}))}catch{this.servers=[]}
     for(const s of this.servers)this.schedule(s)
     this.on('server:list',()=>this.list());this.on('server:versions',(_e,sw:Software)=>this.versions(sw))
+    this.on('java:status',(_e,sw:Software,v:string)=>this.javaStatus(sw,v))
+    this.on('java:install',(_e,sw:Software,v:string)=>this.prepareJava(sw,v))
     this.on('server:create',(_e,input:any)=>this.create(input));this.on('server:update',(_e,id:string,p:any)=>this.update(id,p))
     this.on('server:acceptEula',(_e,id:string,yes:boolean)=>this.acceptEula(id,yes));this.on('server:delete',(_e,id:string)=>this.deleteServer(id))
     this.on('server:install',(_e,id:string)=>this.install(this.get(id)));this.on('server:start',(_e,id:string)=>this.start(id))
@@ -106,25 +110,90 @@ class YeekService{
     await fs.writeFile(join(this.dir(s.id),'server.properties'),'server-port=25565\nmax-players=20\nonline-mode=true\ndifficulty=normal\ngamemode=survival\nview-distance=10\nsimulation-distance=10\npvp=true\nallow-flight=false\nspawn-protection=16\nmotd=A Minecraft Server powered by Yeek\n','utf8')
     await this.persist();try{await this.install(s)}catch(e){this.emit({type:'servers',servers:this.list()});throw e}return this.public(s)
   }
+  private runtimeMajor(sw:Software,v:string){
+    if(!softwareNames.includes(sw)||!/^\d+\.\d+(?:\.\d+)?$/.test(v))throw new Error('Choose valid server software and version.')
+    return requiredJava(v,sw)
+  }
+  private async inspectJava(executable:string):Promise<number|null>{
+    try{
+      const result=await execFileAsync(executable,['-version'],{encoding:'utf8',windowsHide:true,timeout:5000,maxBuffer:65536})
+      return parseJavaMajor(result.stderr+'\n'+result.stdout)
+    }catch{return null}
+  }
   private async findJava(major:number):Promise<string|null>{
-    const p=spawnSync('java',['-version'],{encoding:'utf8',windowsHide:true});const v=!p.error?javaMajor((p.stderr||'')+(p.stdout||'')):null
-    if(v===major||(major===17&&v&&v>=17&&v<21)||(major===21&&v&&v>=21))return'java'
+    const exe=process.platform==='win32'?'java.exe':'java'
+    const candidates:string[]=[]
+    // Check Yeek's managed installations first, including older layouts.
     const root=join(this.javaRoot,'java-'+major)
-    try{for(const e of await fs.readdir(root)){const candidate=join(root,e,'bin','java.exe');try{await fs.access(candidate);return candidate}catch{}}}catch{}
+    try{for(const entry of await fs.readdir(root,{withFileTypes:true})){
+      if(!entry.isDirectory())continue
+      candidates.push(join(root,entry.name,'bin',exe))
+      try{for(const child of await fs.readdir(join(root,entry.name),{withFileTypes:true}))if(child.isDirectory())candidates.push(join(root,entry.name,child.name,'bin',exe))}catch{}
+    }}catch{}
+    if(process.env.JAVA_HOME)candidates.push(join(process.env.JAVA_HOME,'bin',exe))
+    for(const dir of (process.env.PATH||process.env.Path||'').split(delimiter))if(dir)candidates.push(join(dir.replace(/^"|"$/g,''),exe))
+    if(process.platform==='win32'){
+      for(const base of [process.env.ProgramFiles,process.env['ProgramFiles(x86)']]){
+        if(!base)continue
+        for(const vendor of ['Eclipse Adoptium','Java','Microsoft','Amazon Corretto','Zulu','BellSoft']){
+          try{for(const entry of await fs.readdir(join(base,vendor),{withFileTypes:true}))if(entry.isDirectory())candidates.push(join(base,vendor,entry.name,'bin',exe))}catch{}
+        }
+      }
+    }
+    for(const candidate of [...new Set(candidates)]){
+      try{await fs.access(candidate)}catch{continue}
+      if(await this.inspectJava(candidate)===major)return candidate
+    }
     return null
   }
+  private async javaStatus(sw:Software,v:string){
+    const major=this.runtimeMajor(sw,v),path=await this.findJava(major)
+    return {major,ready:Boolean(path),managed:Boolean(path&&resolve(path).toLowerCase().startsWith(resolve(this.javaRoot).toLowerCase()+sep)),canInstall:process.platform==='win32'&&['x64','arm64'].includes(process.arch)}
+  }
+  private async prepareJava(sw:Software,v:string){
+    const major=this.runtimeMajor(sw,v)
+    await this.ensureJava(major,'runtime')
+    return this.javaStatus(sw,v)
+  }
   private async ensureJava(major:number,id:string):Promise<string>{
+    const pending=this.javaInstalls.get(major)
+    if(pending)return pending
+    const operation=this.installJavaIfMissing(major,id)
+    this.javaInstalls.set(major,operation)
+    try{return await operation}finally{this.javaInstalls.delete(major)}
+  }
+  private async installJavaIfMissing(major:number,id:string):Promise<string>{
     const have=await this.findJava(major);if(have)return have
-    if(process.platform!=='win32')throw new Error('Java '+major+' is required; automatic setup is Windows-only.')
-    const zip=join(this.javaRoot,'temurin-'+major+'.zip'),target=join(this.javaRoot,'java-'+major)
-    this.progress(id,'Downloading Eclipse Temurin Java '+major)
-    await download('https://api.adoptium.net/v3/binary/latest/'+major+'/ga/windows/x64/jre/hotspot/normal/eclipse',zip,n=>this.progress(id,'Downloading Java '+major,n))
-    await fs.mkdir(target,{recursive:true});await extractZip(zip,target)
-    await fs.rm(zip,{force:true});const found=await this.findJava(major);if(!found)throw new Error('Java downloaded but java.exe was not found.');return found
+    if(process.platform!=='win32'||!['x64','arm64'].includes(process.arch))throw new Error('Install Java '+major+' and set JAVA_HOME before continuing.')
+    const arch=process.arch==='arm64'?'aarch64':'x64',token=randomUUID()
+    const zip=join(this.javaRoot,token+'.zip'),stage=join(this.javaRoot,'stage-'+token),target=join(this.javaRoot,'java-'+major,token)
+    const report=(message:string,percent:number|null)=>{
+      if(id==='runtime')this.emit({type:'runtime-progress',major,message,percent})
+      else this.progress(id,message,percent)
+    }
+    try{
+      const assets=await json<Array<{binary:{package:{link:string;checksum:string}}}>>('https://api.adoptium.net/v3/assets/latest/'+major+'/hotspot?architecture='+arch+'&image_type=jre&os=windows&vendor=eclipse')
+      const pkg=assets[0]?.binary?.package
+      if(!pkg?.link||!pkg.checksum)throw new Error('Eclipse Temurin does not provide this Windows runtime.')
+      report('Downloading Eclipse Temurin Java '+major,null)
+      await download(pkg.link,zip,n=>report('Downloading Java '+major,n))
+      const hash=createHash('sha256')
+      for await(const chunk of createReadStream(zip))hash.update(chunk)
+      if(hash.digest('hex').toLowerCase()!==pkg.checksum.toLowerCase())throw new Error('Java download failed SHA-256 verification.')
+      report('Preparing Java '+major,null)
+      await fs.mkdir(stage,{recursive:true});await extractZip(zip,stage)
+      let home:string|undefined
+      for(const entry of await fs.readdir(stage,{withFileTypes:true})){
+        if(entry.isDirectory()&&await this.inspectJava(join(stage,entry.name,'bin','java.exe'))===major){home=join(stage,entry.name);break}
+      }
+      if(!home)throw new Error('Downloaded Java runtime could not be verified.')
+      await fs.mkdir(dirname(target),{recursive:true});await fs.rename(home,target)
+      return join(target,'bin','java.exe')
+    }finally{await fs.rm(zip,{force:true}).catch(()=>{});await fs.rm(stage,{recursive:true,force:true}).catch(()=>{})}
   }
   private async install(s:Server):Promise<PublicServer>{
     if(this.running.has(s.id))throw new Error('Stop the server before installing.')
-    const java=await this.ensureJava(javaFor(s.minecraftVersion),s.id), jar=join(this.dir(s.id),'server.jar')
+    const java=await this.ensureJava(this.runtimeMajor(s.software,s.minecraftVersion),s.id), jar=join(this.dir(s.id),'server.jar')
     if(s.software==='Vanilla'){
       const manifest=await json<any>('https://launchermeta.mojang.com/mc/game/version_manifest_v2.json'), entry=manifest.versions.find((v:any)=>v.id===s.minecraftVersion)
       if(!entry)throw new Error('Mojang does not list Minecraft '+s.minecraftVersion+'.')
@@ -167,10 +236,12 @@ class YeekService{
     if(this.shuttingDown||this.starting||this.running.size)throw new Error('Only one server can run at a time. Stop the current server first.')
     this.starting=true
     try{
-    const java=await this.ensureJava(javaFor(s.minecraftVersion),id),dir=this.dir(id);let command=java,args=['-Xms'+s.initialMemory+'G','-Xmx'+s.maxMemory+'G']
+    const java=await this.ensureJava(this.runtimeMajor(s.software,s.minecraftVersion),id),dir=this.dir(id);let command=java,args=['-Xms'+s.initialMemory+'G','-Xmx'+s.maxMemory+'G']
     try{await fs.access(join(dir,'run.bat'));command='cmd.exe';args=['/d','/s','/c','"'+join(dir,'run.bat')+'" nogui']}catch{try{await fs.access(join(dir,'server.jar'))}catch{throw new Error('Server JAR is missing. Reinstall this server.')};args.push('-jar',join(dir,'server.jar'),'nogui')}
     if(this.shuttingDown)throw new Error('Yeek is shutting down.')
-    const p=spawn(command,args,{cwd:dir,windowsHide:true,stdio:['pipe','pipe','pipe']}) as ChildProcessWithoutNullStreams;this.running.set(id,p);this.started.set(id,Date.now())
+    const javaHome=java==='java'?undefined:dirname(dirname(java))
+    const env=javaHome?{...process.env,JAVA_HOME:javaHome,PATH:dirname(java)+delimiter+(process.env.PATH||process.env.Path||'')}:process.env
+    const p=spawn(command,args,{cwd:dir,env,windowsHide:true,stdio:['pipe','pipe','pipe']}) as ChildProcessWithoutNullStreams;this.running.set(id,p);this.started.set(id,Date.now())
     p.stdout.setEncoding('utf8');p.stderr.setEncoding('utf8');p.stdout.on('data',x=>this.console(id,String(x)));p.stderr.on('data',x=>this.console(id,String(x)))
     p.on('error',e=>{this.console(id,'\n[Yeek] '+e.message+'\n')})
     p.on('close',code=>{if(this.running.get(id)===p){this.running.delete(id);this.started.delete(id)}this.console(id,'\n[Yeek] Process exited with code '+code+'.\n');this.emit({type:'servers',servers:this.list()})})
@@ -219,8 +290,9 @@ class YeekService{
     return target
   }
   private async files(id:string,folder:string){
-    const dir=await this.safePath(id,folder),rows=await fs.readdir(dir,{withFileTypes:true})
-    return await Promise.all(rows.map(async row=>{const stat=await fs.stat(join(dir,row.name));return{name:row.name,path:folder?folder.replace(/\/$/,'')+'/'+row.name:row.name,type:row.isDirectory()?'folder':'file',size:row.isDirectory()?0:stat.size,modifiedAt:stat.mtime.toISOString()}}))
+    const dir=await this.safePath(id,folder)
+    const rows=await fs.readdir(dir,{withFileTypes:true}).catch((error:NodeJS.ErrnoException)=>{if(error.code==='ENOENT')return [];throw error})
+    return await Promise.all(rows.filter(row=>!row.isSymbolicLink()).map(async row=>{const stat=await fs.stat(join(dir,row.name));return{name:row.name,path:folder?folder.replace(/\/$/,'')+'/'+row.name:row.name,type:row.isDirectory()?'folder':'file',size:row.isDirectory()?0:stat.size,modifiedAt:stat.mtime.toISOString()}}))
   }
   private async readFile(id:string,path:string){const f=await this.safePath(id,path),s=await fs.stat(f);if(!s.isFile()||s.size>2*1024*1024)throw new Error('Only files up to 2 MB can be previewed.');return fs.readFile(f,'utf8')}
   private async saveFile(id:string,path:string,text:string){const f=await this.safePath(id,path);if(Buffer.byteLength(text)>5*1024*1024)throw new Error('Files larger than 5 MB cannot be edited.');await fs.writeFile(f,text,'utf8')}
@@ -277,6 +349,13 @@ class YeekService{
   }
   private backupFolder(id:string){return join(this.backupsRoot,id)}
   private async backup(id:string,automatic:boolean):Promise<Backup>{
+    this.get(id)
+    const previous=this.backupQueue.get(id)
+    const operation=(previous?previous.catch(()=>{}):Promise.resolve()).then(()=>this.createBackup(id,automatic))
+    this.backupQueue.set(id,operation)
+    try{return await operation}finally{if(this.backupQueue.get(id)===operation)this.backupQueue.delete(id)}
+  }
+  private async createBackup(id:string,automatic:boolean):Promise<Backup>{
     this.get(id);const folder=this.backupFolder(id);await fs.mkdir(folder,{recursive:true});const bid=randomUUID(),file=join(folder,bid+'.zip'),name=(automatic?'Automatic ':'Backup ')+new Date().toISOString().replace(/[T:]/g,'-').slice(0,19)
     this.progress(id,'Creating server backup');const proc=this.running.get(id);if(proc&&!proc.stdin.destroyed){proc.stdin.write('save-off\nsave-all flush\n');await new Promise(r=>setTimeout(r,1200))}try{await powershell('$ErrorActionPreference="Stop";Add-Type -AssemblyName System.IO.Compression.FileSystem;[System.IO.Compression.ZipFile]::CreateFromDirectory('+q(this.dir(id))+','+q(file)+')')}finally{if(proc&&!proc.stdin.destroyed)proc.stdin.write('save-on\n')}
     const stat=await fs.stat(file),row:Backup={id:bid,serverId:id,name,file,createdAt:new Date().toISOString(),size:stat.size,automatic};await fs.writeFile(join(folder,bid+'.json'),JSON.stringify(row,null,2),'utf8');this.progress(id,'Backup created',100);return row

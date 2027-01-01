@@ -4,10 +4,31 @@ import * as fs from 'node:fs/promises'
 import { join } from 'node:path'
 import assert from 'node:assert/strict'
 import { registerYeekService } from '../electron/yeek-service'
+import { requiredJava, parseJavaMajor } from '../electron/java-policy'
 
 app.setPath('userData', process.env.YEEK_TEST_DATA!)
 app.whenReady().then(async () => {
+  for (const [version,software,major] of [
+    ['1.16.5','Vanilla',8], ['1.16.5','Paper',16], ['1.17.1','Fabric',16],
+    ['1.18.2','Forge',17], ['1.20.4','Vanilla',17], ['1.20.4','Paper',21],
+    ['1.20.5','NeoForge',21], ['1.21.1','Fabric',21], ['26.1','Paper',25]
+  ] as const) assert.equal(requiredJava(version,software),major)
+  assert.equal(parseJavaMajor('java version "1.8.0_402"'),8)
+  assert.equal(parseJavaMajor('openjdk version "21.0.7"'),21)
+  assert.equal(parseJavaMajor('unrecognized output'),null)
   const service: any = await registerYeekService(() => null)
+  if (process.env.YEEK_TEST_JAVA === '1') {
+    // Force an isolated managed installation even if the machine already has Java 17.
+    const findJava = service.findJava.bind(service)
+    service.findJava = async () => null
+    try {
+      const executable = await service.ensureJava(17,'runtime')
+      assert.equal(await service.inspectJava(executable),17)
+    } finally { service.findJava = findJava }
+    const status = await service.javaStatus('Vanilla','1.20.4')
+    assert.ok(status.ready && status.managed)
+    console.log('Managed Java 17 download, checksum, extraction and detection passed.')
+  }
   const ids = Array.from({ length: 12 }, () => randomUUID())
   for (const id of ids) {
     const dir = service.dir(id)
@@ -26,12 +47,14 @@ app.whenReady().then(async () => {
   await assert.rejects(() => service.safePath(active, '../outside'))
   await assert.rejects(() => service.safePath(active, 'C:/outside'))
   await service.saveFile(active, 'config.yml', 'enabled: true\n')
+  assert.deepEqual(await service.files(active,'mods'), [])
   assert.equal(await service.readFile(active, 'config.yml'), 'enabled: true\n')
   await Promise.all([service.setProperty(active, 'max-players', '30'), service.setProperty(active, 'difficulty', 'hard')])
   const properties = await service.properties(active)
   assert.equal(properties['max-players'], '30')
   assert.equal(properties.difficulty, 'hard')
-  const backup = await service.backup(active, false)
+  const [backup,secondBackup] = await Promise.all([service.backup(active, false),service.backup(active, true)])
+  assert.notEqual(backup.id,secondBackup.id)
   assert.ok(backup.size > 0)
   await service.stop(active, false)
   assert.equal(service.running.size, 0)

@@ -3,6 +3,7 @@ contextBridge.exposeInMainWorld('yeekAPI', {
  appVersion:()=>ipcRenderer.invoke('app:version'),updateState:()=>ipcRenderer.invoke('update:state'),checkForUpdate:()=>ipcRenderer.invoke('update:check'),downloadUpdate:()=>ipcRenderer.invoke('update:download'),installUpdate:()=>ipcRenderer.invoke('update:install'),
  window:{minimize:()=>ipcRenderer.send('window:minimize'),toggleMaximize:()=>ipcRenderer.send('window:toggle-maximize'),close:()=>ipcRenderer.send('window:close')},
  listServers:()=>ipcRenderer.invoke('server:list'),versions:(sw:string)=>ipcRenderer.invoke('server:versions',sw),
+ javaStatus:(sw:string,v:string)=>ipcRenderer.invoke('java:status',sw,v),installJava:(sw:string,v:string)=>ipcRenderer.invoke('java:install',sw,v),
  createServer:(v:unknown)=>ipcRenderer.invoke('server:create',v),updateServer:(id:string,p:unknown)=>ipcRenderer.invoke('server:update',id,p),
  installServer:(id:string)=>ipcRenderer.invoke('server:install',id),acceptEula:(id:string,v:boolean)=>ipcRenderer.invoke('server:acceptEula',id,v),
  deleteServer:(id:string)=>ipcRenderer.invoke('server:delete',id),startServer:(id:string)=>ipcRenderer.invoke('server:start',id),

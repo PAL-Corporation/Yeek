@@ -23,6 +23,11 @@ app.whenReady().then(async () => {
   await registerYeekService(() => win)
   ipcMain.removeHandler('server:versions')
   ipcMain.handle('server:versions', () => ['1.21.1','1.20.4'])
+  let javaReady = true
+  ipcMain.removeHandler('java:status')
+  ipcMain.handle('java:status', () => ({ major: 21, ready: javaReady, managed: false, canInstall: true }))
+  ipcMain.removeHandler('java:install')
+  ipcMain.handle('java:install', () => { javaReady = true; return { major: 21, ready: true, managed: true, canInstall: true } })
   ipcMain.handle('app:version', () => 'test')
   ipcMain.handle('update:state', () => ({ status: 'not-available', currentVersion: 'test' }))
   ipcMain.handle('update:check', () => ({ status: 'not-available', currentVersion: 'test' }))
@@ -57,10 +62,28 @@ app.whenReady().then(async () => {
     await run(`document.querySelector('.server-manager-toolbar .button').click()`)
     await wait()
     assert.ok(await run(`Boolean(document.querySelector('[role="dialog"] .edition-card.selected'))`))
+    if (width === 1280) {
+      const models = new Set<string>()
+      for (let i=0;i<5;i++) {
+        await run(`document.querySelectorAll('.edition-card')[${i}].click()`)
+        await wait()
+        models.add(await run(`document.querySelector('.model-art').innerHTML`))
+      }
+      assert.equal(models.size,5,'Each software has a distinct model')
+      javaReady = false
+      await run(`document.querySelectorAll('.edition-card')[0].click()`)
+      await wait()
+    }
     if (width === 1672 && process.env.YEEK_TEST_SCREENSHOT) await fs.writeFile(process.env.YEEK_TEST_SCREENSHOT.replace('.png','-wizard.png'), (await win.webContents.capturePage()).toPNG())
     await run(`document.querySelector('.wizard-footer .primary').click()`)
     await wait()
-    assert.ok(await run(`Boolean(document.querySelector('.memory-config'))`))
+    assert.ok(await run(`Boolean(document.querySelector('.memory-config'))`),'World setup opens at '+width)
+    if (width === 1280) {
+      assert.ok(await run(`Boolean(document.querySelector('.runtime-action'))`))
+      await run(`document.querySelector('.runtime-action').click()`)
+      await wait()
+      assert.ok(await run(`Boolean(document.querySelector('.runtime-ready'))`))
+    }
     await run(`(() => { const input = document.querySelector('.wizard-field input'); Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(input,'Test World'); input.dispatchEvent(new Event('input',{bubbles:true})); })()`)
     await wait()
     await run(`document.querySelector('.wizard-footer .primary').click()`)

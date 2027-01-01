@@ -51,6 +51,7 @@
       "out/renderer/**/*"
     ],
     "win": {
+      "icon": "build/icon.ico",
       "target": [
         {
           "target": "nsis",
@@ -60,6 +61,9 @@
         }
       ]
     },
+    "extraResources": [
+      { "from": "build/icon.ico", "to": "icon.ico" }
+    ],
     "nsis": {
       "oneClick": false,
       "allowToChangeInstallationDirectory": true,

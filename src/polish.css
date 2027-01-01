@@ -1,0 +1,71 @@
+/* Lighting and movement for the server studio */
+.model-stage {
+  position: relative; height: 174px; display: grid; place-items: center; overflow: hidden;
+  isolation: isolate; border-radius: 14px; margin: 12px 0 8px;
+  background: radial-gradient(ellipse at 50% 46%, color-mix(in srgb, var(--block-color) 24%, transparent), transparent 72%);
+}
+.model-stage::before {
+  content: ""; position: absolute; inset: 0; z-index: -1; opacity: .24;
+  background-image: linear-gradient(#ffffff16 1px, transparent 1px), linear-gradient(90deg,#ffffff16 1px,transparent 1px);
+  background-size: 22px 22px; mask-image: radial-gradient(ellipse, #000, transparent 74%);
+}
+.model-orbit {
+  position: absolute; width: 125px; height: 48px; bottom: 24px; border-radius: 50%;
+  border: 1px solid color-mix(in srgb, var(--block-color) 48%, transparent);
+  box-shadow: 0 0 20px color-mix(in srgb, var(--block-color) 15%, transparent), inset 0 0 16px #ffffff0b;
+}
+.model-shadow { position: absolute; bottom: 34px; width: 85px; height: 17px; border-radius: 50%; background: #060710; filter: blur(7px); }
+.model-art {
+  position: relative; width: 100%; max-width: 220px; overflow: visible;
+  filter: drop-shadow(0 7px 7px #0004);
+  animation: model-appear 260ms ease-out both, model-float 4.8s 260ms ease-in-out infinite;
+}
+@keyframes model-appear { from { opacity: 0; scale: .88; } to { opacity: 1; scale: 1; } }
+@keyframes model-float { 0%,100% { transform: translateY(0); } 50% { transform: translateY(-6px); } }
+.runtime-card {
+  display: flex; align-items: center; gap: 11px; min-width: 0; margin: 16px 0;
+  padding: 12px; border: 1px solid var(--line); border-radius: 12px; background: var(--raised);
+}
+.runtime-symbol {
+  width: 36px; height: 36px; flex: none; display: grid; place-items: center; border-radius: 10px;
+  color: var(--orange); background: #f5b17b19;
+}
+.runtime-ready .runtime-symbol { color: var(--green); background: #7bd9ab19; }
+.runtime-copy { flex: 1; display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.runtime-copy b { font-size: 14px; }
+.runtime-copy small, .runtime-card > small { font-size: 12px; color: var(--muted); overflow-wrap: anywhere; }
+.runtime-action {
+  display: flex; align-items: center; gap: 6px; padding: 8px 10px; border-radius: 8px;
+  border: 1px solid #83baff55; background: #83baff17; color: var(--blue); font-size: 12px; font-weight: 650;
+}
+.runtime-action:hover { background: #83baff30; }
+.runtime-progress { height: 4px; border-radius: 4px; overflow: hidden; background: var(--line); }
+.runtime-progress i { display: block; height: 100%; background: var(--blue); transition: width .25s ease; }
+
+/* Subtle depth and responsive interaction across the workspace */
+.workspace-design .dashboard-hero { box-shadow: inset 0 1px #ffffff0b, 0 12px 30px #0002; }
+.workspace-design .dashboard-stats > div,
+.workspace-design .dashboard-actions > button,
+.workspace-design .server-card,
+.workspace-design .edition-card {
+  transition: border-color .18s ease, background-color .18s ease, box-shadow .18s ease, transform .18s ease;
+}
+.workspace-design .dashboard-actions > button:hover,
+.workspace-design .edition-card:hover { transform: translateY(-2px); box-shadow: 0 8px 20px #0003; }
+.workspace-design .server-detail-head .detail-thumb {
+  box-shadow: inset 0 1px #ffffff15, 0 4px 12px #0002;
+}
+.workspace-design :focus-visible, .server-wizard :focus-visible {
+  outline: 2px solid var(--blue); outline-offset: 3px;
+}
+.workspace-design .metric-card b { white-space: normal; overflow-wrap: anywhere; }
+.workspace-design .server-metrics { grid-template-columns: repeat(3,minmax(0,1fr)); }
+.workspace-design .metric-card { flex-wrap: wrap; gap: 8px; }
+.workspace-design .server-layout > *, .workspace-design .server-detail-full > * { min-width: 0; }
+@media (max-width: 720px) {
+  .wizard-rail .model-stage { display: none; }
+  .runtime-card { flex-wrap: wrap; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .model-art, .workspace-design .dashboard-actions > button, .workspace-design .edition-card { animation: none; transition: none; }
+}
