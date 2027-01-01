@@ -10,6 +10,7 @@
     "pretypecheck": "node ensure-deps.cjs",
     "typecheck": "tsc --noEmit -p tsconfig.node.json && tsc --noEmit -p tsconfig.web.json",
     "test:integration": "node tests/run-integration.cjs",
+    "continuation:check": "node scripts/check-continuation.cjs",
     "prebuild": "node ensure-deps.cjs && node clean-build.cjs",
     "build": "npm run typecheck && electron-vite build",
     "prepackage:win": "node ensure-deps.cjs && node clean-package.cjs",

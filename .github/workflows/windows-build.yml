@@ -25,7 +25,7 @@ jobs:
       - name: Check out source
         uses: actions/checkout@v4
         with:
-          fetch-depth: 2
+          fetch-depth: 0
       - name: Set up Node.js
         uses: actions/setup-node@v4
         with:
@@ -50,6 +50,10 @@ jobs:
         run: npm run typecheck
       - name: Test continuation encryption
         run: node tests/continuation.test.cjs
+      - name: Test continuation handoff policy
+        run: node tests/continuation-policy.test.cjs
+      - name: Require an updated encrypted continuation handoff
+        run: npm run continuation:check
       - name: Test Beta and stable naming
         run: node tests/versioning.test.cjs
       - name: Build Windows installer

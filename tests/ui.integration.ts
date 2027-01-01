@@ -22,6 +22,8 @@ app.whenReady().then(async () => {
   }
   await fs.writeFile(join(serverRoot, 'index.json'), JSON.stringify(servers))
   await registerYeekService(() => win)
+  ipcMain.removeHandler('server:list')
+  ipcMain.handle('server:list', async () => { await new Promise(resolve => setTimeout(resolve, 650)); return servers })
   ipcMain.removeHandler('server:versions')
   ipcMain.handle('server:versions', () => ['1.21.1','1.20.4'])
   let javaReady = true
@@ -54,6 +56,10 @@ app.whenReady().then(async () => {
   const wait = () => new Promise(resolve => setTimeout(resolve, 350))
   await run("localStorage.setItem('yeek-user','TestUser'); location.reload()")
   await wait()
+  assert.equal(await run(`document.querySelector('.workspace-loading')?.getAttribute('aria-busy')`),'true','A delayed local server read shows the workspace loading state')
+  await new Promise(resolve => setTimeout(resolve, 500))
+  await wait()
+  assert.equal(await run(`Boolean(document.querySelector('.workspace-loading'))`),false,'Workspace content appears after local server data loads')
   for (const [width, height] of [[1672,941],[1280,720],[850,600],[560,480]]) {
     win.setContentSize(width, height)
     await wait()

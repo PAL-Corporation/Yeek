@@ -34,7 +34,7 @@ const fmtBytes=(n:number)=>n<1024*1024?(n/1024).toFixed(0)+' KB':(n/1024/1024).t
 const displayStatus=(s:Pick<YeekServer,'status'|'ready'>)=>s.status==='Online'&&!s.ready?'Starting':s.status
 const fmtUptime=(n:number)=>{const h=Math.floor(n/3600),m=Math.floor(n%3600/60),s=n%60;return [h,m,s].map(x=>String(x).padStart(2,'0')).join(':')}
 function App(){
- const [page,setPage]=useState<Page>('Home'),[servers,setServers]=useState<YeekServer[]>([]),[selectedId,setSelectedId]=useState(''),[tab,setTab]=useState<Tab>('Overview')
+ const [page,setPage]=useState<Page>('Home'),[servers,setServers]=useState<YeekServer[]>([]),[serversLoaded,setServersLoaded]=useState(false),[selectedId,setSelectedId]=useState(''),[tab,setTab]=useState<Tab>('Overview')
  const [profile,setProfile]=useState(localStorage.getItem('yeek-user')||''),[loginName,setLoginName]=useState(localStorage.getItem('yeek-user')||''),[logged,setLogged]=useState(Boolean(localStorage.getItem('yeek-user')))
  const [notice,setNotice]=useState(''),[busy,setBusy]=useState(''),[progress,setProgress]=useState<{id:string;message:string;percent:number|null}|null>(null)
  const [stats,setStats]=useState<Stats|null>(null),[consoleText,setConsoleText]=useState(''),[showCreate,setShowCreate]=useState(false),[ramOpen,setRamOpen]=useState(false),[maximized,setMaximized]=useState(false)
@@ -70,8 +70,8 @@ function App(){
  const act=async<T,>(label:string,fn:()=>Promise<T>):Promise<T|undefined>=>{setProgress(null);setBusy(label);try{return await fn()}catch(e){notify(e instanceof Error?e.message:String(e));return undefined}finally{setBusy('')}}
  const toggleFavorite=(target:YeekServer)=>void act(target.favorite?'Removing favorite':'Adding favorite',async()=>{await window.yeekAPI.updateServer(target.id,{favorite:!target.favorite});notify(target.favorite?'Removed from Favorites':'Added to Favorites')})
  const deleteServer=(id:string)=>void act('Deleting server',async()=>{await window.yeekAPI.deleteServer(id);setServers(v=>v.filter(s=>s.id!==id));setSelectedId(v=>v===id?'':v);notify('Server and its local files were deleted')})
- useEffect(()=>{void window.yeekAPI.listServers().then((list:YeekServer[])=>{knownStatuses.current=new Map(list.map(s=>[s.id,s.status]));setServers(list);if(list[0])setSelectedId(list[0].id)}).catch((e:any)=>notify(String(e)));return window.yeekAPI.onEvent((raw:any)=>{const e=raw as Event
-   if(e.type==='servers'&&e.servers){if(knownStatuses.current)for(const s of e.servers){const previous=knownStatuses.current.get(s.id);if(previous&&previous!==s.status)record(s.name+' is now '+s.status.toLowerCase())}knownStatuses.current=new Map(e.servers.map(s=>[s.id,s.status]));setServers(e.servers);if(!selectedRef.current&&e.servers[0])setSelectedId(e.servers[0].id)}
+ useEffect(()=>{void window.yeekAPI.listServers().then((list:YeekServer[])=>{knownStatuses.current=new Map(list.map(s=>[s.id,s.status]));setServers(list);if(list[0])setSelectedId(list[0].id);setServersLoaded(true)}).catch((e:any)=>{notify(String(e));setServersLoaded(true)});return window.yeekAPI.onEvent((raw:any)=>{const e=raw as Event
+   if(e.type==='servers'&&e.servers){if(knownStatuses.current)for(const s of e.servers){const previous=knownStatuses.current.get(s.id);if(previous&&previous!==s.status)record(s.name+' is now '+s.status.toLowerCase())}knownStatuses.current=new Map(e.servers.map(s=>[s.id,s.status]));setServers(e.servers);setServersLoaded(true);if(!selectedRef.current&&e.servers[0])setSelectedId(e.servers[0].id)}
    if(e.type==='console'&&e.serverId===selectedRef.current)setConsoleText(v=>(v+String(e.text||'')).slice(-60000))
    if(e.type==='progress'&&e.serverId)setProgress({id:e.serverId,message:e.message||'',percent:e.percent??null})
    if(e.type==='stats'&&e.stats?.serverId===selectedRef.current)setStats(e.stats)
@@ -103,7 +103,7 @@ function App(){
    <nav className="navigation" aria-label="Workspace navigation">{['Workspace','Application'].map(group=><div className="nav-group" key={group}>
     <div className="nav-caption">{group==='Application'?'Settings':group}</div>{nav.filter(n=>n.group===group).map(({name,label,icon:Icon})=><button key={name} aria-label={name} title={label} className={'nav-item '+(page===name?'active':'')} onClick={()=>go(name)}><span className="nav-icon"><Icon size={20}/></span><span className="nav-label">{label}</span>{page===name&&<i className="nav-indicator"/>}</button>)}
    </div>)}</nav>
-   <div className="sidebar-bottom"><div className="sidebar-status"><i/><span>{servers.some(s=>s.status==='Online')?'Server running':'Workspace ready'}</span></div>
+   <div className="sidebar-bottom"><div className="sidebar-status"><i className={!serversLoaded?'is-loading':''}/><span>{!serversLoaded?'Loading workspace':servers.some(s=>s.status==='Online')?'Server running':'Workspace ready'}</span></div>
     <div className="profile-menu-wrap" onBlur={e=>{if(!e.currentTarget.contains(e.relatedTarget as Node)&&popover==='profile')setPopover(null)}}>
      {popover==='profile'&&<div className="profile-popover studio-popover"><button onClick={()=>go('Settings')}><Settings size={16}/> Profile settings</button><button onClick={()=>{setLogged(false);setPopover(null)}}><UserRound size={16}/> Switch local profile</button></div>}
      <button className="profile-chip" aria-expanded={popover==='profile'} onClick={()=>setPopover(popover==='profile'?null:'profile')}><span className="profile-avatar">{profile.slice(0,1).toUpperCase()}</span><span><b>{profile}</b><small>Local profile</small></span><ChevronDown size={16}/></button>
@@ -129,6 +129,7 @@ function App(){
     </div>
    </header>
    <div className="page-scroll" ref={scrollArea}>
+    {!serversLoaded?<WorkspaceLoading/>:<>
     {page==='Home'&&<HomePage profile={profile} servers={servers} select={id=>{setSelectedId(id);setTab('Overview');go('Servers')}} create={()=>setShowCreate(true)} go={go} update={update} betaUpdates={betaUpdates} onCheckUpdate={()=>void checkForUpdates()} onDownloadUpdate={()=>void window.yeekAPI.downloadUpdate()} onInstallUpdate={installUpdate}/>}
     {page==='Instances'&&<InstancesPage server={servers.find(s=>s.status==='Online')} stats={stats} open={id=>{setSelectedId(id);setTab('Overview');go('Servers')}} library={()=>go('Servers')}/>}
     {page==='Servers'&&<ServersPage servers={servers} activeId={servers.find(s=>s.status==='Online')?.id} server={server} onSelect={selectServer} onToggleFavorite={toggleFavorite} onDelete={deleteServer} create={()=>setShowCreate(true)} tab={tab} setTab={changeTab} act={act} notify={notify} progress={progress} stats={stats} consoleText={consoleText} setConsoleText={setConsoleText} openRam={()=>setRamOpen(true)} setPage={go}/>}
@@ -136,6 +137,7 @@ function App(){
     {page==='Backup & Restore'&&<><ServerContext servers={servers} selected={server?.id} onSelect={selectServer} onBack={()=>go('Servers')}/><BackupsPage server={server} act={act} notify={notify}/></>}
     {page==='Settings'&&<SettingsPage profile={profile} setProfile={v=>{setProfile(v);localStorage.setItem('yeek-user',v)}} reduceMotion={reduceMotion} setReduceMotion={setReduceMotion} betaUpdates={betaUpdates} onBetaUpdatesChange={updateBetaPreference} update={update} onCheckUpdate={()=>void checkForUpdates()} onDownloadUpdate={()=>void window.yeekAPI.downloadUpdate()} onInstallUpdate={installUpdate}/>}
     {page==='About'&&<AboutPage version={appVersion}/>}
+    </>}
    </div>
   </main>
   {showCreate&&<CreateServerDialog close={()=>setShowCreate(false)} act={act} onCreated={s=>{setServers(v=>[s,...v.filter(x=>x.id!==s.id)]);setSelectedId(s.id);setShowCreate(false);setPage('Servers');setTab('Overview');notify('Server created and installed')}}/>}
@@ -144,6 +146,7 @@ function App(){
   {notice&&!busy&&<div className="toast"><Check size={17}/>{notice}</div>}
  </div>
 }
+function WorkspaceLoading(){return <div className="workspace-loading" role="status" aria-live="polite" aria-busy="true"><div className="workspace-loading-card"><span className="workspace-loading-mascot"><img src={yeekLogo} alt=""/><i/></span><div className="workspace-loading-copy"><span className="section-kicker">LOCAL WORKSPACE</span><h1>Opening your studio</h1><p>Checking your servers and preparing your workspace.</p><div className="loading-signal" aria-hidden="true"><i/><i/><i/></div></div></div></div>}
 function ServerContext({servers,selected,onSelect,onBack}:{servers:YeekServer[];selected?:string;onSelect:(id:string)=>void;onBack:()=>void}){
  return <div className="server-context">
   <button className="text-button" onClick={onBack}><ChevronLeft size={16}/> Server library</button>
