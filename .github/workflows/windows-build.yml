@@ -1,5 +1,5 @@
 name: Yeek Beta build
-run-name: Yeek ${{ inputs.publish_release && format('Stable release {0}', inputs.release_version) || 'Beta build' }} · ${{ github.ref_name }}
+run-name: Yeek ${{ inputs.publish_release && format('Stable release {0}', inputs.release_version) || 'Beta build' }} · ${{ github.ref_name }} · @${{ github.actor }}
 on:
   push:
     branches: [main]
@@ -63,7 +63,7 @@ jobs:
       - name: Upload installer for testing
         uses: actions/upload-artifact@v4
         with:
-          name: Yeek-${{ inputs.publish_release && 'Stable' || 'Beta' }}-Setup-${{ github.sha }}
+          name: Yeek-${{ inputs.publish_release && 'Stable' || 'Beta' }}-Setup-${{ github.sha }}-${{ github.actor }}
           path: |
             release/Yeek-Setup-*.exe
             release/*.yml

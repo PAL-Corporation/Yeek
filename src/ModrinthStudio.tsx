@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { Box, Check, ChevronRight, Compass, Download, Layers3, LoaderCircle, Package, RefreshCw, Search, Shield, Sparkles, X } from 'lucide-react'
+import { ArrowLeft, Box, ChevronRight, Compass, Download, Layers3, LoaderCircle, Package, RefreshCw, Search, Shield, X } from 'lucide-react'
 import type { YeekServer } from './App'
 
 type Kind = 'mod'|'plugin'|'modpack'
@@ -23,24 +23,28 @@ export function ModrinthStudio({server,act,notify}:{server?:YeekServer;act:Act;n
   const [kind,setKind]=useState<Kind>(defaultKind(server))
   const [query,setQuery]=useState(''),[results,setResults]=useState<Project[]>([])
   const [chosen,setChosen]=useState<Project|null>(null),[versions,setVersions]=useState<Version[]>([])
+  const [detailOpen,setDetailOpen]=useState(false),[showAllVersions,setShowAllVersions]=useState(false)
   const [suggestions,setSuggestions]=useState<Project[]>([]),[focused,setFocused]=useState(false),[active,setActive]=useState(-1)
   const [loading,setLoading]=useState(false),[versionLoading,setVersionLoading]=useState(false)
   const [error,setError]=useState(''),[versionError,setVersionError]=useState('')
   const [searchedTerm,setSearchedTerm]=useState('')
   const [versionRetry,setVersionRetry]=useState(0)
-  const request=useRef(0),input=useRef<HTMLInputElement>(null)
+  const request=useRef(0),input=useRef<HTMLInputElement>(null),detailHeading=useRef<HTMLHeadingElement>(null)
+  const returnFocus=useRef(false)
   const good=supported(server,kind)
   useEffect(()=>{
-    setKind(defaultKind(server));setChosen(null);setResults([]);setQuery('');setSearchedTerm('')
+    setKind(defaultKind(server));setChosen(null);setDetailOpen(false);setResults([]);setQuery('');setSearchedTerm('')
     setSuggestions([]);setFocused(false);setError('');setLoading(false);setActive(-1)
   },[server?.id])
+  useEffect(()=>{if(detailOpen){document.querySelector('.page-scroll')?.scrollTo(0,0);window.setTimeout(()=>detailHeading.current?.focus({preventScroll:true}),0)}else if(returnFocus.current){returnFocus.current=false;window.setTimeout(()=>input.current?.focus({preventScroll:true}),0)}},[detailOpen])
+  useEffect(()=>setShowAllVersions(false),[chosen?.project_id])
   const search=async(term:string)=>{
     if(!server||!supported(server,kind))return
     const id=++request.current
     setLoading(true);setError('');setSuggestions([]);setFocused(false);setActive(-1)
     try {
       const rows=await window.yeekAPI.searchModrinth(term,server.minecraftVersion,server.software,kind) as Project[]
-      if(id===request.current){setResults(rows);setSearchedTerm(term);setChosen(null)}
+      if(id===request.current){setResults(rows);setSearchedTerm(term);setChosen(null);setDetailOpen(false)}
     } catch(e){if(id===request.current)setError(e instanceof Error?e.message:String(e))}
     finally{if(id===request.current)setLoading(false)}
   }
@@ -69,13 +73,16 @@ export function ModrinthStudio({server,act,notify}:{server?:YeekServer;act:Act;n
       .catch((e:unknown)=>{if(live)setVersionError(String(e))})
       .finally(()=>{if(live)setVersionLoading(false)})
     return()=>{live=false}
-  },[chosen?.project_id,server?.id,kind,versionRetry])
+  },[chosen?.project_id,server?.id,server?.minecraftVersion,server?.software,kind,versionRetry])
+  const openProject=(project:Project,returnResults:Project[],returnQuery=query,returnTerm=searchedTerm)=>{
+    setResults(returnResults);setQuery(returnQuery);setSearchedTerm(returnTerm);setChosen(project);setShowAllVersions(false);setDetailOpen(true)
+  }
+  const backToResults=()=>{returnFocus.current=true;setDetailOpen(false)}
   const selectSuggestion=(project:Project)=>{
-    request.current++;setLoading(false);setChosen(project);setQuery(project.title)
-    setResults(rows=>[project,...rows.filter(r=>r.project_id!==project.project_id)])
+    request.current++;setLoading(false);openProject(project,results,query,searchedTerm)
     setSuggestions([]);setFocused(false);setActive(-1);input.current?.blur()
   }
-  const changeKind=(next:Kind)=>{request.current++;setKind(next);setChosen(null);setResults([]);setQuery('');setSearchedTerm('');setSuggestions([]);setFocused(false);setError('');setLoading(false)}
+  const changeKind=(next:Kind)=>{request.current++;setKind(next);setChosen(null);setDetailOpen(false);setResults([]);setQuery('');setSearchedTerm('');setSuggestions([]);setFocused(false);setError('');setLoading(false)}
   const install=async(version:string)=>{
     if(!server||!chosen||!good)return
     await act('Installing '+chosen.title,async()=>{
@@ -89,6 +96,7 @@ export function ModrinthStudio({server,act,notify}:{server?:YeekServer;act:Act;n
         <div><div className="section-kicker">CONTENT LIBRARY</div><h1>Modrinth</h1><p>Find projects for your selected Minecraft server.</p></div>
     </header>
     <section className="discovery-shell">
+      {!detailOpen&&<>
       <div className="discovery-toolbar">
         <div className="discovery-tabs" aria-label="Project type">
           {kinds.map(({id,label,icon:Icon})=><button key={id} className={kind===id?'active':''} aria-pressed={kind===id}
@@ -117,27 +125,30 @@ export function ModrinthStudio({server,act,notify}:{server?:YeekServer;act:Act;n
           </button>)}
         </div>}
       </form>
+      </>}
       <div className="discovery-columns">
+        {detailOpen&&chosen?<section className="project-detail-page" aria-labelledby="project-detail-title">
+          <div className="project-detail-topline"><button className="project-detail-back" onClick={backToResults}><ArrowLeft size={17}/>Back to projects</button>
+            <div className="project-detail-target"><span className={server?.status==='Online'?'target-dot online':'target-dot'}/><span>Target server</span><b>{server?.name}</b><small>{server?.software} · Minecraft {server?.minecraftVersion}</small></div>
+          </div>
+          <header className="project-detail-hero"><ProjectArt key={chosen.icon_url||chosen.project_id} url={chosen.icon_url} large/><div className="project-detail-intro"><div className="section-kicker">MODRINTH PROJECT</div><div className="discovery-project-heading"><div><h2 id="project-detail-title" ref={detailHeading} tabIndex={-1}>{chosen.title}</h2><small>by {chosen.author}</small></div></div><p>{chosen.description||'No project description provided.'}</p>
+            <div className="project-detail-stats"><span><b>{chosen.downloads.toLocaleString()}</b><small>downloads</small></span><span><b>{kind==='modpack'?'Modpack':kind==='plugin'?'Plugin':'Mod'}</b><small>project type</small></span><span><b>{server?.software}</b><small>server software</small></span><span><b>{server?.minecraftVersion}</b><small>Minecraft version</small></span></div>
+          </div></header>
+          <section className="project-versions-panel"><div className="project-versions-heading"><div><div className="section-kicker">INSTALL OPTIONS</div><h3>Compatible versions</h3></div><span>{versionLoading?'Checking compatibility…':versions.length+' compatible '+(versions.length===1?'version':'versions')}</span></div>
+            {server?.status==='Online'&&<p className="project-server-warning" role="status">Stop this server before installing content.</p>}
+            {versionLoading?<div className="project-detail-state" role="status"><LoaderCircle className="spin"/><span>Checking versions for this server…</span></div>:versionError?<div className="project-detail-state error" role="alert"><b>Could not load compatible versions</b><span>{versionError}</span><button className="button secondary" onClick={()=>setVersionRetry(value=>value+1)}><RefreshCw size={15}/>Retry versions</button></div>:versions.length?<><div className="project-version-list">{(showAllVersions?versions:versions.slice(0,10)).map(v=>{const current=server?.minecraftVersion,gameTags=current&&v.game_versions.includes(current)?[current,...v.game_versions.filter(game=>game!==current).slice(0,7)]:v.game_versions.slice(0,8);return <article className="project-version-row" key={v.id}><div className="project-version-copy"><b>{v.version_number}</b><div className="project-version-tags">{v.loaders.map(loader=><span key={loader}>{loader}</span>)}{gameTags.map(game=><span key={game}>{game}</span>)}{v.game_versions.length>gameTags.length&&<span>+{v.game_versions.length-gameTags.length} more</span>}</div></div><button className="button primary project-install-button" aria-label={'Install '+chosen.title+' '+v.version_number} disabled={server?.status==='Online'} onClick={()=>void install(v.id)}><Download size={15}/>Install</button></article>})}</div>{versions.length>10&&<button className="project-version-expand" aria-expanded={showAllVersions} onClick={()=>setShowAllVersions(value=>!value)}>{showAllVersions?'Show fewer versions':'Show all '+versions.length+' versions'}<ChevronRight size={16}/></button>}</>:<div className="project-detail-state"><Package size={24}/><b>No compatible version found</b><span>Choose another project type or server version to see compatible releases.</span></div>}
+          </section>
+        </section>:<>
         <section className="discovery-list">
           <div className="discovery-list-heading"><div><div className="section-kicker">PROJECTS</div><h2>{searchedTerm?'Search results':'Popular projects'}</h2>{searchedTerm&&<small>Results for “{searchedTerm}”</small>}</div><span>{results.length} found</span></div>
           {loading?<div className="discovery-empty"><LoaderCircle className="spin"/><b>Loading projects</b></div>:
             error?<div className="discovery-empty"><b>Could not load projects</b><small>{error}</small><button className="button secondary" onClick={()=>void search(query)}><RefreshCw size={15}/>Retry</button></div>:
             results.length?<div className="discovery-results">{results.map(p=><button key={p.project_id} className={'discovery-result '+(chosen?.project_id===p.project_id?'selected':'')}
-              aria-pressed={chosen?.project_id===p.project_id} onClick={()=>{setChosen(p);setFocused(false)}}>
+              aria-pressed={chosen?.project_id===p.project_id} onClick={()=>{openProject(p,results,query,searchedTerm);setFocused(false)}}>
               <ProjectArt key={p.icon_url||p.project_id} url={p.icon_url}/><span><b>{p.title}</b><small>by {p.author} · {p.downloads.toLocaleString()} downloads</small><em>{p.description}</em></span><ChevronRight size={17}/>
             </button>)}</div>:<div className="discovery-empty"><Compass/><b>{good?'No matching projects':'No compatible server'}</b><small>{good?'Try another search term.':'Select a Paper, Fabric, Forge or NeoForge server to browse compatible content.'}</small></div>}
         </section>
-        <aside className="discovery-detail">
-          {chosen?<><div className="discovery-project-heading"><ProjectArt key={chosen.icon_url||chosen.project_id} url={chosen.icon_url} large/><div><h2>{chosen.title}</h2><small>by {chosen.author}</small></div></div>
-            <p>{chosen.description}</p><div className="discovery-facts"><span>Project type</span><b>{kind}</b><span>Server</span><b>{server?.software}</b><span>Game version</span><b>{server?.minecraftVersion}</b></div>
-            <h3>Compatible versions</h3>
-            {server?.status==='Online'&&<p role="status">Stop this server before installing content.</p>}
-            {versionLoading?<p role="status"><LoaderCircle className="spin" size={16}/> Loading versions…</p>:versionError?<><p role="alert">{versionError}</p><button className="button secondary" onClick={()=>setVersionRetry(n=>n+1)}><RefreshCw size={15}/>Retry versions</button></>:versions.length?versions.slice(0,5).map(v=><div className="discovery-version" key={v.id}>
-              <span><b>{v.version_number}</b><small>{v.loaders.join(', ')} · {v.game_versions.join(', ')}</small></span>
-              <button className="button primary" disabled={server?.status==='Online'} onClick={()=>void install(v.id)}><Download size={15}/>Install</button>
-            </div>):<p>No compatible version found.</p>}
-          </>:<div className="discovery-detail-empty"><span><Sparkles size={28}/></span><b>Project details</b><small>Select a project to inspect its compatible versions.</small></div>}
-        </aside>
+        </>}
       </div>
     </section>
   </div>

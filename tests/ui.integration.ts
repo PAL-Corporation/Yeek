@@ -33,6 +33,7 @@ app.whenReady().then(async () => {
   let javaStatusFails = false
   let versionFailures = 0
   let betaUpdates = false
+  let installedModrinth: [string,string,string|undefined] | undefined
   ipcMain.removeHandler('java:status')
   ipcMain.handle('java:status', () => {
     if (javaStatusFails) throw new Error('Runtime scan failed')
@@ -50,8 +51,11 @@ app.whenReady().then(async () => {
   ipcMain.removeHandler('modrinth:versions')
   ipcMain.handle('modrinth:versions',(_event, project:string)=>{
     if(project==='test2' && versionFailures++===0)throw new Error('Temporary version failure')
+    if(project==='test1')return Array.from({length:12},(_,i)=>({id:'version-'+i,version_number:'1.'+i,loaders:['fabric'],game_versions:['1.21.1','1.20.4']}))
     return [{id:'version1',version_number:'1.0',loaders:['fabric'],game_versions:['1.21.1']}]
   })
+  ipcMain.removeHandler('modrinth:install')
+  ipcMain.handle('modrinth:install',(_event,serverId:string,projectId:string,versionId?:string)=>{installedModrinth=[serverId,projectId,versionId];return 'Installed'})
   ipcMain.handle('app:version', () => 'test')
   ipcMain.handle('update:state', () => ({ status: 'not-available', currentVersion: 'test' }))
   ipcMain.handle('update:set-beta', (_event, enabled: boolean) => { betaUpdates = Boolean(enabled); return betaUpdates })
@@ -148,10 +152,19 @@ app.whenReady().then(async () => {
     assert.ok(await run(`Boolean(document.querySelector('.discovery-result'))`),'Discovery results at '+width)
     if(width===1672){
       await run(`document.querySelectorAll('.discovery-result')[1].click()`);await wait()
-      assert.ok(await run(`Boolean(document.querySelector('.discovery-detail [role="alert"]'))`),'Version errors are announced')
-      await run(`[...document.querySelectorAll('.discovery-detail button')].find(b=>b.textContent.includes('Retry versions')).click()`);await wait()
-      assert.ok(await run(`Boolean(document.querySelector('.discovery-version'))`),'Version retry recovers')
+      assert.ok(await run(`Boolean(document.querySelector('.project-detail-state[role="alert"]'))`),'Version errors are announced')
+      await run(`[...document.querySelectorAll('.project-detail-page button')].find(b=>b.textContent.includes('Retry versions')).click()`);await wait()
+      assert.ok(await run(`Boolean(document.querySelector('.project-version-row'))`),'Version retry recovers')
+      await run(`document.querySelector('.project-detail-back').click()`);await wait()
+      assert.ok(await run(`Boolean(document.querySelector('.discovery-result'))`),'Back returns to the complete project list')
+      assert.ok(await run(`document.activeElement.matches('.discovery-search input')`),'Back restores keyboard focus to search')
       await run(`document.querySelector('.discovery-result').click()`);await wait()
+      assert.equal(await run(`document.querySelectorAll('.project-version-row').length`),10,'Long version lists start in a readable collapsed state')
+      await run(`document.querySelector('.project-version-expand').click()`);await wait()
+      assert.equal(await run(`document.querySelectorAll('.project-version-row').length`),12,'All compatible versions can be expanded')
+      await run(`[...document.querySelectorAll('.project-install-button')].find(b=>b.getAttribute('aria-label')==='Install Test Project 1.11').click()`);await wait()
+      assert.deepEqual(installedModrinth,[servers[0].id,'test1','version-11'],'Install sends the exact selected version ID to Electron')
+      await run(`document.querySelector('.project-detail-back').click()`);await wait()
     }
     await run(`(() => {const el=document.querySelector('.discovery-search input');el.focus();Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(el,'test');el.dispatchEvent(new Event('input',{bubbles:true}))})()`)
     await new Promise(resolve=>setTimeout(resolve,700))
@@ -164,8 +177,9 @@ app.whenReady().then(async () => {
     await wait()
     await run(`document.querySelector('.discovery-search').requestSubmit()`)
     await wait()
-    assert.ok(await run(`Boolean(document.querySelector('.discovery-project-heading')&&document.querySelector('.discovery-version'))`),'Project selection and versions at '+width)
-    assert.ok(await run(`document.querySelector('.discovery-list-heading').textContent.includes('Popular projects')`),'Selecting a suggestion does not relabel the popular results')
+    assert.ok(await run(`Boolean(document.querySelector('.project-detail-page h2')&&document.querySelector('.project-version-row'))`),'Project detail page and versions at '+width)
+    await run(`document.querySelector('.project-detail-back').click()`);await wait()
+    assert.ok(await run(`document.querySelector('.discovery-list-heading').textContent.includes('Popular projects')`),'Returning from a suggestion preserves the original popular results')
     await run(`document.querySelector('[aria-label="Servers"]').click()`)
     await wait()
     await run(`[...document.querySelectorAll('.server-tabbar button')].find(b => b.textContent === 'Properties').click()`)
