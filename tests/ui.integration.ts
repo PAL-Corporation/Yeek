@@ -23,7 +23,10 @@ app.whenReady().then(async () => {
   await fs.writeFile(join(serverRoot, 'index.json'), JSON.stringify(servers))
   await registerYeekService(() => win)
   ipcMain.removeHandler('server:list')
-  ipcMain.handle('server:list', async () => { await new Promise(resolve => setTimeout(resolve, 650)); return servers })
+  ipcMain.handle('server:list', async () => {
+    await new Promise(resolve => setTimeout(resolve, 650))
+    return servers.map(server => ({ ...server, status: 'Offline', directory: join(serverRoot, server.id), ready: false }))
+  })
   ipcMain.removeHandler('server:versions')
   ipcMain.handle('server:versions', () => ['1.21.1','1.20.4'])
   let javaReady = true
