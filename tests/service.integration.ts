@@ -17,6 +17,11 @@ app.whenReady().then(async () => {
   assert.equal(parseJavaMajor('openjdk version "21.0.7"'),21)
   assert.equal(parseJavaMajor('unrecognized output'),null)
   const service: any = await registerYeekService(() => null)
+  if (process.env.YEEK_TEST_DISCOVERY === '1') {
+    const hits = await service.searchModrinth('tpa','1.11.2','Paper','plugin')
+    assert.ok(hits.length && hits.some((p:any)=>p.icon_url), 'Expected live plugin results with artwork')
+    console.log('Live Modrinth search for Paper 1.11.2 passed.')
+  }
   if (process.env.YEEK_TEST_JAVA === '1') {
     // Force an isolated managed installation even if the machine already has Java 17.
     const findJava = service.findJava.bind(service)

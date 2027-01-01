@@ -1,6 +1,9 @@
 import { useEffect, useMemo, useRef, useState, type PointerEvent, type ReactNode } from 'react'
-import yeekLogo from './assets/yeek-logo.webp'
+import yeekLogo from '../build/icon.png'
 import { CreateServerDialog } from './CreateServerDialog'
+import { ModrinthStudio } from './ModrinthStudio'
+import { WorldScene } from './WorldScene'
+import { SoftwareGlyph } from './SoftwareModel'
 import { load as parseYaml } from 'js-yaml'
 import { parse as parseToml } from 'smol-toml'
 import { Grid2X2 } from 'lucide-react'
@@ -12,12 +15,18 @@ export type Sw='Paper'|'Fabric'|'Vanilla'|'Forge'|'NeoForge'
 export type YeekServer={id:string;name:string;software:Sw;minecraftVersion:string;initialMemory:number;maxMemory:number;eulaAccepted:boolean;createdAt:string;installed:boolean;installedVersion?:string;backupHours:number;favorite:boolean;status:'Online'|'Offline';directory:string;pid?:number}
 type FileRow={name:string;path:string;type:'file'|'folder';size:number;modifiedAt:string}
 type Backup={id:string;serverId:string;name:string;file:string;createdAt:string;size:number;automatic:boolean}
-type Mod={project_id:string;title:string;description:string;author:string;downloads:number;icon_url:string|null;project_type:string;versions:string[];slug:string}
 type Event={type:string;serverId?:string;text?:string;message?:string;percent?:number|null;servers?:YeekServer[];stats?:Stats;update?:UpdateState}
 type UpdateState={status:'checking'|'available'|'not-available'|'downloading'|'downloaded'|'error';currentVersion:string;version?:string;percent?:number;error?:string;notes?:string}
 type Stats={serverId:string;cpu:number|null;memoryBytes:number|null;uptimeSeconds:number}
 
-const nav:{name:Page;icon:any}[]=[{name:'Home',icon:HomeIcon},{name:'Servers',icon:Server},{name:'Settings',icon:Settings},{name:'Backup & Restore',icon:History},{name:'About',icon:Info}]
+const nav:{name:Page;label:string;icon:any;group:string}[]=[
+ {name:'Home',label:'Home',icon:HomeIcon,group:'Workspace'},
+ {name:'Servers',label:'Servers',icon:Server,group:'Workspace'},
+ {name:'Modrinth',label:'Discover',icon:Compass,group:'Workspace'},
+ {name:'Backup & Restore',label:'Backups',icon:History,group:'Workspace'},
+ {name:'Settings',label:'Settings',icon:Settings,group:'Application'},
+ {name:'About',label:'About',icon:Info,group:'Application'}
+]
 const fmtBytes=(n:number)=>n<1024*1024?(n/1024).toFixed(0)+' KB':(n/1024/1024).toFixed(1)+' MB'
 const fmtUptime=(n:number)=>{const h=Math.floor(n/3600),m=Math.floor(n%3600/60),s=n%60;return [h,m,s].map(x=>String(x).padStart(2,'0')).join(':')}
 function App(){
@@ -26,11 +35,13 @@ function App(){
  const [notice,setNotice]=useState(''),[busy,setBusy]=useState(''),[progress,setProgress]=useState<{id:string;message:string;percent:number|null}|null>(null)
  const [stats,setStats]=useState<Stats|null>(null),[consoleText,setConsoleText]=useState(''),[showCreate,setShowCreate]=useState(false),[ramOpen,setRamOpen]=useState(false),[maximized,setMaximized]=useState(false)
  const [appVersion,setAppVersion]=useState('0.1.1'),[update,setUpdate]=useState<UpdateState>({status:'checking',currentVersion:'0.1.1'})
+ const [reduceMotion,setReduceMotion]=useState(()=>localStorage.getItem('yeek-reduce-motion')==='true')
+ useEffect(()=>{document.documentElement.dataset.motion=reduceMotion?'reduced':'system';localStorage.setItem('yeek-reduce-motion',String(reduceMotion))},[reduceMotion])
  const notifiedUpdate=useRef('')
  const scrollArea=useRef<HTMLDivElement>(null)
  const selectedRef=useRef(selectedId)
  selectedRef.current=selectedId
- const [search,setSearch]=useState(''),[queryOpen,setQueryOpen]=useState(false)
+ const [search,setSearch]=useState(''),[queryOpen,setQueryOpen]=useState(false),[searchIndex,setSearchIndex]=useState(0)
  const server=servers.find(s=>s.id===selectedId)||servers[0]
  useEffect(()=>{if(scrollArea.current)scrollArea.current.scrollTop=0},[page,tab,selectedId])
  const notify=(message:string)=>{setNotice(message);window.setTimeout(()=>setNotice(''),3500)}
@@ -49,24 +60,44 @@ function App(){
  useEffect(()=>{if(server){void window.yeekAPI.startStats(server.id);setConsoleText('');setStats(null)}},[selectedId])
  const go=(p:Page)=>{setPage(p);setSearch('');setQueryOpen(false)}
  const installUpdate=()=>void act('Installing update',()=>window.yeekAPI.installUpdate())
- const filtered=useMemo(()=>servers.filter(s=>s.name.toLowerCase().includes(search.toLowerCase())),[servers,search])
+ const searchItems=useMemo(()=>{
+  const q=search.trim().toLowerCase()
+  return [
+   ...nav.filter(n=>!q||n.label.toLowerCase().includes(q)||n.name.toLowerCase().includes(q)).map(n=>({key:n.name,label:n.label,detail:'Workspace page',icon:n.icon,run:()=>go(n.name)})),
+   ...servers.filter(s=>q&&s.name.toLowerCase().includes(q)).map(s=>({key:s.id,label:s.name,detail:s.software+' · '+s.minecraftVersion,icon:Server,run:()=>{setSelectedId(s.id);go('Servers')}}))
+  ].slice(0,10)
+ },[search,servers])
  useEffect(()=>{const key=(e:KeyboardEvent)=>{if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='k'){e.preventDefault();document.getElementById('global-search')?.focus();setQueryOpen(true)}if(e.key==='Escape')setQueryOpen(false)};window.addEventListener('keydown',key);return()=>window.removeEventListener('keydown',key)},[])
  if(!logged)return <Login username={loginName} setUsername={setLoginName} onLogin={()=>{const name=loginName.trim();if(!name)return;setProfile(name);localStorage.setItem('yeek-user',name);setLogged(true)}}/>
  return <div className="app-shell workspace-design" data-page={page}>
   <aside className="sidebar">
-   <div className="brand"><img className="brand-mascot" src={yeekLogo} alt="Yeek mascot"/><div className="brand-name">Yeek</div></div>
-   <nav className="navigation">{nav.map(({name,icon:Icon})=><button key={name} aria-label={name} className={'nav-item '+(page===name||(page==='Modrinth'&&name==='Servers')?'active':'')} onClick={()=>go(name)}><Icon size={22}/><span>{name}</span></button>)}</nav>
-   <div className="sidebar-bottom"><button className="profile-chip" onClick={()=>go('Settings')}><CircleUserRound size={38}/><span><b>{profile}</b><small>Local profile</small></span><ChevronDown size={17}/></button></div>
-   <div className="sidebar-footer"><span>Yeek v{appVersion}</span><span>© 2026 Yeek</span></div>
+   <div className="brand"><img className="brand-mascot" src={yeekLogo} alt="Yeek mascot"/><div className="brand-lockup"><div className="brand-name">Yeek</div><small>Server studio</small></div></div>
+   <nav className="navigation" aria-label="Workspace navigation">{['Workspace','Application'].map(group=><div className="nav-group" key={group}>
+    <div className="nav-caption">{group}</div>{nav.filter(n=>n.group===group).map(({name,label,icon:Icon})=><button key={name} aria-label={name==='Modrinth'?label:name} title={label} className={'nav-item '+(page===name?'active':'')} onClick={()=>go(name)}><span className="nav-icon"><Icon size={19}/></span><span className="nav-label">{label}</span>{page===name&&<i className="nav-indicator"/>}</button>)}
+   </div>)}</nav>
+   <div className="sidebar-bottom"><div className="sidebar-status"><i/><span>{servers.some(s=>s.status==='Online')?'Server running':'Workspace ready'}</span></div>
+    <button className="profile-chip" onClick={()=>go('Settings')}><CircleUserRound size={34}/><span><b>{profile}</b><small>Local profile</small></span><ChevronDown size={16}/></button>
+   </div>
+   <div className="sidebar-footer"><span>v{appVersion}</span><span>Yeek Studio</span></div>
   </aside>
   <main className="main-area">
-   <header className="topbar"><div className="search-wrap"><Search size={21}/><input id="global-search" value={search} onChange={e=>{setSearch(e.target.value);setQueryOpen(true)}} onFocus={()=>setQueryOpen(true)} placeholder="Find a server..."/><kbd>Ctrl</kbd><kbd>K</kbd>{queryOpen&&<div className="search-popover">{filtered.slice(0,8).map(s=><button key={s.id} onClick={()=>{setSelectedId(s.id);go('Servers')}}><Server size={15}/>{s.name}<ArrowRight size={14}/></button>)}{search&&!filtered.length&&<p>No matching servers</p>}</div>}</div><div className="window-controls"><button aria-label="Minimize" onClick={()=>window.yeekAPI.window.minimize()}><Minus size={18}/></button><button aria-label="Maximize" onClick={()=>{window.yeekAPI.window.toggleMaximize();setMaximized(!maximized)}}><Square size={15}/></button><button aria-label="Close" onClick={()=>window.yeekAPI.window.close()}><X size={19}/></button></div></header>
+   <header className="topbar">
+    <div className="topbar-location"><span>Studio</span><ChevronRight size={15}/><b>{page==='Modrinth'?'Discover':page==='Backup & Restore'?'Backups':page}</b></div>
+    <div className="search-wrap" onBlur={e=>{if(!e.currentTarget.contains(e.relatedTarget as Node))setQueryOpen(false)}}>
+     <Search size={19}/><input id="global-search" value={search} onChange={e=>{setSearch(e.target.value);setSearchIndex(0);setQueryOpen(true)}} onFocus={()=>setQueryOpen(true)} placeholder="Search workspace…" aria-label="Search workspace"
+      onKeyDown={e=>{if(e.key==='ArrowDown'){e.preventDefault();setSearchIndex(i=>Math.min(i+1,searchItems.length-1))}else if(e.key==='ArrowUp'){e.preventDefault();setSearchIndex(i=>Math.max(0,i-1))}else if(e.key==='Enter'&&searchItems[searchIndex]){searchItems[searchIndex].run();setQueryOpen(false);document.getElementById('global-search')?.blur()}}}/>
+     <kbd>Ctrl K</kbd>{queryOpen&&<div className="search-popover"><div className="search-popover-label">Workspace results</div>
+      {searchItems.map((item,i)=><button key={item.key} className={i===searchIndex?'selected':''} onMouseDown={e=>e.preventDefault()} onClick={()=>{item.run();document.getElementById('global-search')?.blur()}}><item.icon size={17}/><span><b>{item.label}</b><small>{item.detail}</small></span><ArrowRight size={14}/></button>)}
+      {!searchItems.length&&<p>No matching pages or servers.</p>}</div>}
+    </div>
+    <div className="window-controls"><button aria-label="Minimize" onClick={()=>window.yeekAPI.window.minimize()}><Minus size={18}/></button><button aria-label="Maximize" onClick={()=>{window.yeekAPI.window.toggleMaximize();setMaximized(!maximized)}}><Square size={15}/></button><button aria-label="Close" onClick={()=>window.yeekAPI.window.close()}><X size={19}/></button></div>
+   </header>
    <div className="page-scroll" ref={scrollArea}>
     {page==='Home'&&<HomePage profile={profile} servers={servers} select={id=>{setSelectedId(id);go('Servers')}} create={()=>setShowCreate(true)} go={go} update={update} onCheckUpdate={()=>void window.yeekAPI.checkForUpdate()} onDownloadUpdate={()=>void window.yeekAPI.downloadUpdate()} onInstallUpdate={installUpdate}/>}
-    {page==='Servers'&&<ServersPage servers={filtered} activeId={servers.find(s=>s.status==='Online')?.id} server={server} onSelect={setSelectedId} onToggleFavorite={toggleFavorite} onDelete={deleteServer} create={()=>setShowCreate(true)} tab={tab} setTab={setTab} act={act} notify={notify} progress={progress} stats={stats} consoleText={consoleText} setConsoleText={setConsoleText} openRam={()=>setRamOpen(true)} setPage={go}/>}
-    {page==='Modrinth'&&<><ServerContext servers={servers} selected={server?.id} onSelect={setSelectedId} onBack={()=>go('Servers')}/><ModrinthPage server={server} notify={notify} act={act}/></>}
+    {page==='Servers'&&<ServersPage servers={servers} activeId={servers.find(s=>s.status==='Online')?.id} server={server} onSelect={setSelectedId} onToggleFavorite={toggleFavorite} onDelete={deleteServer} create={()=>setShowCreate(true)} tab={tab} setTab={setTab} act={act} notify={notify} progress={progress} stats={stats} consoleText={consoleText} setConsoleText={setConsoleText} openRam={()=>setRamOpen(true)} setPage={go}/>}
+    {page==='Modrinth'&&<><ServerContext servers={servers} selected={server?.id} onSelect={setSelectedId} onBack={()=>go('Servers')}/><ModrinthStudio server={server} notify={notify} act={act}/></>}
     {page==='Backup & Restore'&&<><ServerContext servers={servers} selected={server?.id} onSelect={setSelectedId} onBack={()=>go('Servers')}/><BackupsPage server={server} act={act} notify={notify}/></>}
-    {page==='Settings'&&<SettingsPage profile={profile} setProfile={v=>{setProfile(v);localStorage.setItem('yeek-user',v)}} update={update} onCheckUpdate={()=>void window.yeekAPI.checkForUpdate()} onDownloadUpdate={()=>void window.yeekAPI.downloadUpdate()} onInstallUpdate={installUpdate}/>}
+    {page==='Settings'&&<SettingsPage profile={profile} setProfile={v=>{setProfile(v);localStorage.setItem('yeek-user',v)}} reduceMotion={reduceMotion} setReduceMotion={setReduceMotion} update={update} onCheckUpdate={()=>void window.yeekAPI.checkForUpdate()} onDownloadUpdate={()=>void window.yeekAPI.downloadUpdate()} onInstallUpdate={installUpdate}/>}
     {page==='About'&&<AboutPage version={appVersion}/>}
    </div>
   </main>
@@ -86,7 +117,7 @@ function ServerContext({servers,selected,onSelect,onBack}:{servers:YeekServer[];
 }
 function Login({username,setUsername,onLogin}:{username:string;setUsername:(v:string)=>void;onLogin:()=>void}){
  const valid=/^[A-Za-z0-9_]{3,16}$/.test(username)
- return <main className="login-screen workspace-login"><div className="login-window-controls"><button aria-label="Minimize" onClick={()=>window.yeekAPI.window.minimize()}><Minus/></button><button aria-label="Maximize" onClick={()=>window.yeekAPI.window.toggleMaximize()}><Square/></button><button aria-label="Close" onClick={()=>window.yeekAPI.window.close()}><X/></button></div>
+ return <main className="login-screen workspace-login"><div className="login-scene" aria-hidden="true"><WorldScene/></div><div className="login-window-controls"><button aria-label="Minimize" onClick={()=>window.yeekAPI.window.minimize()}><Minus/></button><button aria-label="Maximize" onClick={()=>window.yeekAPI.window.toggleMaximize()}><Square/></button><button aria-label="Close" onClick={()=>window.yeekAPI.window.close()}><X/></button></div>
   <div className="login-brand"><img src={yeekLogo} alt=""/><div><h1>Yeek</h1><p>Local server workspace</p></div></div>
   <form className="login-form" onSubmit={e=>{e.preventDefault();if(valid)onLogin()}}>
    <div className="section-kicker">LOCAL PROFILE</div><h2>Enter your workspace</h2><p>Your display name stays on this device.</p>
@@ -109,6 +140,7 @@ function HomePage({profile,servers,select,create,go,update,onCheckUpdate,onDownl
     <h1>Welcome back, {profile}.</h1><p>Your Minecraft servers, tools and world data in one workspace.</p>
     <div className="hero-buttons"><button className="button primary" onClick={create}><Plus size={18}/> Create server</button><button className="button secondary" onClick={()=>go('Servers')}><Server size={17}/> Server library</button></div>
    </div>
+   <div className="hero-scene"><WorldScene/><span className="scene-caption"><i/> YEEK STUDIO</span></div>
   </section>
   <div className="dashboard-section-heading"><div><div className="section-kicker">WORKSPACE ACTIVITY</div><h2>Server overview</h2></div><button className="text-button" onClick={()=>go('Servers')}>View library <ArrowRight size={16}/></button></div>
   <div className="dashboard-stats">
@@ -117,7 +149,7 @@ function HomePage({profile,servers,select,create,go,update,onCheckUpdate,onDownl
    <div><span className="semantic-icon violet"><Shield/></span><small>Installed</small><b>{servers.filter(s=>s.installed).length}</b></div>
   </div>
   <section className="panel dashboard-library"><div className="panel-heading"><h2><Server/>Recent servers</h2><button className="text-button" onClick={()=>go('Servers')}>View all <ArrowRight size={15}/></button></div>
-   {servers.length?<div className="dashboard-server-list">{servers.slice(0,4).map(s=><button key={s.id} onClick={()=>select(s.id)}><span className={'semantic-icon '+(s.status==='Online'?'green':'blue')}><Server/></span><span><b>{s.name}</b><small>{s.software} · Minecraft {s.minecraftVersion}</small></span><em className={'status-pill '+s.status.toLowerCase()}>{s.status}</em><ChevronRight size={17}/></button>)}</div>:<div className="dashboard-empty"><span className="semantic-icon blue"><Server/></span><div><b>Your server library is empty</b><p>Create a server to start managing a world here.</p></div><button className="button secondary" onClick={create}><Plus size={16}/> Create</button></div>}
+   {servers.length?<div className="dashboard-server-list">{servers.slice(0,4).map(s=><button key={s.id} onClick={()=>select(s.id)}><span className={'semantic-icon software-thumbnail '+(s.status==='Online'?'green':'blue')}><SoftwareGlyph software={s.software}/></span><span><b>{s.name}</b><small>{s.software} · Minecraft {s.minecraftVersion}</small></span><em className={'status-pill '+s.status.toLowerCase()}>{s.status}</em><ChevronRight size={17}/></button>)}</div>:<div className="dashboard-empty"><span className="semantic-icon blue"><Server/></span><div><b>Your server library is empty</b><p>Create a server to start managing a world here.</p></div><button className="button secondary" onClick={create}><Plus size={16}/> Create</button></div>}
   </section>
   <div className="dashboard-section-heading"><div><div className="section-kicker">TOOLS</div><h2>Quick actions</h2></div></div>
   <div className="dashboard-actions">{actions.map(({title,description,icon:Icon,color,run})=><button key={title} onClick={run}><span className={'semantic-icon '+color}><Icon/></span><b>{title}</b><small>{description}</small><ArrowRight className="action-arrow" size={16}/></button>)}</div>
@@ -129,7 +161,7 @@ function ServersPage({servers,server,activeId,onSelect,onToggleFavorite,onDelete
  const visible=servers.filter(s=>filter==='All'||s.status===filter)
  useEffect(()=>{if(visible.length&&!visible.some(s=>s.id===server?.id))onSelect(visible[0].id)},[filter,servers,server?.id])
  return <div className="content"><PageHero title="Servers" subtitle={<>Host, manage and monitor your <em className="lime-text">Minecraft</em> servers.</>}/><div className="server-manager-toolbar"><button className="button primary" onClick={create}><Plus size={17}/>Add Server</button>{(['All','Online','Offline'] as const).map(f=><button key={f} className={'pill '+(filter===f?'chosen':'')} aria-pressed={filter===f} onClick={()=>setFilter(f)}>{f==='All'?<Grid2X2 size={16}/>:<i className={f==='Online'?'green-dot':'grey-dot'}/>} {f} ({servers.filter(s=>f==='All'||s.status===f).length})</button>)}</div>
-  {!visible.length?<section className="panel empty-state"><Server size={48}/><h2>{servers.length?'No matching servers':'No servers yet'}</h2><p>{servers.length?'Choose another filter to see your servers.':'Create a server to install and manage it on this PC.'}</p><button className="button primary" onClick={servers.length?()=>setFilter('All'):create}>{servers.length?'Show all':'Create Server'}</button></section>:<div className="server-layout"><div className="server-list-column">{visible.map(s=><div key={s.id} className={'server-card '+(server?.id===s.id?'chosen-card':'')}><button type="button" className="server-card-main" aria-label={'Open '+s.name} onClick={()=>onSelect(s.id)}><div className="server-thumb large-thumb"><Server/></div><div className="server-card-copy"><b>{s.name}</b><small>{s.software} · Minecraft {s.minecraftVersion}</small></div><span className={'status-pill '+(s.status==='Online'?'online':'offline')}>{s.status}</span><ArrowRight/></button><button type="button" className={'server-favorite '+(s.favorite?'is-favorite':'')} aria-label={s.favorite?'Remove '+s.name+' from Favorites':'Add '+s.name+' to Favorites'} aria-pressed={Boolean(s.favorite)} title={s.favorite?'Remove from Favorites':'Add to Favorites'} onClick={()=>onToggleFavorite(s)}><Star size={18} fill={s.favorite?'currentColor':'none'}/></button></div>)}</div>
+  {!visible.length?<section className="panel empty-state"><Server size={48}/><h2>{servers.length?'No matching servers':'No servers yet'}</h2><p>{servers.length?'Choose another filter to see your servers.':'Create a server to install and manage it on this PC.'}</p><button className="button primary" onClick={servers.length?()=>setFilter('All'):create}>{servers.length?'Show all':'Create Server'}</button></section>:<div className="server-layout"><div className="server-library-caption"><span className="section-kicker">LOCAL LIBRARY</span><span>{visible.length} {visible.length===1?'server':'servers'}</span></div><div className="server-list-column">{visible.map(s=><div key={s.id} className={'server-card '+(server?.id===s.id?'chosen-card':'')}><button type="button" className="server-card-main" aria-label={'Open '+s.name} onClick={()=>onSelect(s.id)}><div className="server-thumb large-thumb"><SoftwareGlyph software={s.software}/></div><div className="server-card-copy"><b>{s.name}</b><small>{s.software} · Minecraft {s.minecraftVersion}</small></div><span className={'status-pill '+(s.status==='Online'?'online':'offline')}>{s.status}</span><ArrowRight/></button><button type="button" className={'server-favorite '+(s.favorite?'is-favorite':'')} aria-label={s.favorite?'Remove '+s.name+' from Favorites':'Add '+s.name+' to Favorites'} aria-pressed={Boolean(s.favorite)} title={s.favorite?'Remove from Favorites':'Add to Favorites'} onClick={()=>onToggleFavorite(s)}><Star size={18} fill={s.favorite?'currentColor':'none'}/></button></div>)}<button className="server-create-tile" onClick={create}><span><Plus size={21}/></span><b>New server</b><small>Open server studio</small></button></div>
    {server&&visible.some(s=>s.id===server.id)&&<ServerDetails server={server} anotherRunning={Boolean(activeId&&activeId!==server.id)} tab={tab} setTab={setTab} act={act} notify={notify} progress={progress} stats={stats} consoleText={consoleText} setConsoleText={setConsoleText} openRam={openRam} setPage={setPage} onToggleFavorite={onToggleFavorite} onDelete={onDelete}/>}</div>}
  </div>
 }
@@ -139,7 +171,7 @@ function ServerDetails({server:s,anotherRunning,tab,setTab,act,notify,progress,s
  const run=(label:string,fn:()=>Promise<any>)=>void act(label,async()=>{await fn()})
  const send=()=>{const v=command;setCommand('');run('Sending command',()=>window.yeekAPI.sendCommand(s.id,v))}
  const memory=stats?.memoryBytes?fmtBytes(stats.memoryBytes):'—'
- return <section className="panel server-detail-full"><div className="server-detail-head"><div className="detail-thumb"><Server/></div><div><h2>{s.name}</h2><span className={s.status==='Online'?'ready':'muted'}><i/>{s.status}</span><small>{s.software} · Minecraft {s.minecraftVersion} · {s.installedVersion||(s.installed?'Installed':'Not installed')}</small><small className="server-location">{s.directory}</small></div><div className="server-header-actions"><button type="button" className={'mini-icon server-favorite '+(s.favorite?'is-favorite':'')} aria-label={s.favorite?'Remove from Favorites':'Add to Favorites'} aria-pressed={Boolean(s.favorite)} title={s.favorite?'Remove from Favorites':'Add to Favorites'} onClick={()=>onToggleFavorite(s)}><Star size={19} fill={s.favorite?'currentColor':'none'}/></button><button type="button" className="mini-icon danger-text" aria-label="Delete server" title={s.favorite?'Remove this server from Favorites before deleting it':s.status==='Online'?'Stop this server before deleting it':'Delete server and its local files'} disabled={s.favorite||s.status==='Online'} onClick={()=>{if(confirm('Delete '+s.name+' and all of its server files and backups? This cannot be undone.'))onDelete(s.id)}}><Trash2 size={18}/></button><button type="button" className="mini-icon" title="Configure RAM" aria-label="Configure RAM" onClick={openRam}><Settings size={21}/></button></div></div>{(s.favorite||s.status==='Online')&&<small className="server-delete-hint">{s.favorite?'Remove this server from Favorites before deleting it.':'Stop this server before deleting it.'}</small>}
+ return <section className="panel server-detail-full"><div className="server-detail-head"><div className="detail-thumb"><SoftwareGlyph software={s.software}/></div><div className="detail-title"><div className="section-kicker">SERVER WORKSPACE</div><h2>{s.name}</h2><span className={s.status==='Online'?'ready':'muted'}><i/>{s.status}</span><small>{s.software} · Minecraft {s.minecraftVersion} · {s.installedVersion||(s.installed?'Installed':'Not installed')}</small><small className="server-location">{s.directory}</small></div><div className="server-header-actions"><button type="button" className={'mini-icon server-favorite '+(s.favorite?'is-favorite':'')} aria-label={s.favorite?'Remove from Favorites':'Add to Favorites'} aria-pressed={Boolean(s.favorite)} title={s.favorite?'Remove from Favorites':'Add to Favorites'} onClick={()=>onToggleFavorite(s)}><Star size={19} fill={s.favorite?'currentColor':'none'}/></button><button type="button" className="mini-icon danger-text" aria-label="Delete server" title={s.favorite?'Remove this server from Favorites before deleting it':s.status==='Online'?'Stop this server before deleting it':'Delete server and its local files'} disabled={s.favorite||s.status==='Online'} onClick={()=>{if(confirm('Delete '+s.name+' and all of its server files and backups? This cannot be undone.'))onDelete(s.id)}}><Trash2 size={18}/></button><button type="button" className="mini-icon" title="Configure RAM" aria-label="Configure RAM" onClick={openRam}><Settings size={21}/></button></div></div>{(s.favorite||s.status==='Online')&&<small className="server-delete-hint">{s.favorite?'Remove this server from Favorites before deleting it.':'Stop this server before deleting it.'}</small>}
   <div className="server-control-row"><button className="button primary" disabled={anotherRunning||s.status==='Online'||!s.installed||!s.eulaAccepted} title={anotherRunning?'Stop the current server first':undefined} onClick={()=>run('Starting server',()=>window.yeekAPI.startServer(s.id))}><Play size={15} fill="currentColor"/>Start</button><button className="button secondary" disabled={s.status!=='Online'} onClick={()=>run('Restarting server',()=>window.yeekAPI.restartServer(s.id))}><RefreshCw size={15}/>Restart</button><button className="button secondary" disabled={s.status!=='Online'} onClick={()=>run('Stopping server',()=>window.yeekAPI.stopServer(s.id))}><CircleStop size={15}/>Stop</button><button className="button danger" disabled={s.status!=='Online'} onClick={()=>{if(confirm('Force kill '+s.name+'? Unsaved world changes may be lost.'))run('Killing server',()=>window.yeekAPI.killServer(s.id))}}><Skull size={15}/>Kill</button></div>
   {anotherRunning&&<div className="notice-row"><Activity size={17}/>Another server is running. Stop it before starting this one.</div>}
   {!s.eulaAccepted&&<div className="notice-row"><Shield size={18}/>Minecraft EULA acceptance is required before this server can start. <button onClick={()=>run('Accepting EULA',()=>window.yeekAPI.acceptEula(s.id,true))}>Accept EULA</button></div>}
@@ -259,22 +291,6 @@ function EditorView({server,file,initial,close,notify}:{server:YeekServer;file:s
   <div className={'validation-row '+(error?'bad':'good')}><Check size={17}/>{error||'No validation errors'}</div>
  </section>
 }
-function ModrinthPage({server,act,notify}:{server?:YeekServer;act:any;notify:(s:string)=>void}){
- const [kind,setKind]=useState<'mod'|'plugin'|'modpack'>(server?.software==='Paper'?'plugin':'mod'),[query,setQuery]=useState(''),[results,setResults]=useState<Mod[]>([]),[chosen,setChosen]=useState<Mod|null>(null),[versions,setVersions]=useState<any[]>([]),[loading,setLoading]=useState(false),[suggestions,setSuggestions]=useState<Mod[]>([])
- useEffect(()=>{setKind(server?.software==='Paper'?'plugin':'mod');setChosen(null);setResults([])},[server?.id])
- useEffect(()=>{if(!server||query.trim().length<2){setSuggestions([]);return}const timer=window.setTimeout(()=>{void window.yeekAPI.searchModrinth(query,server.minecraftVersion,server.software,kind).then((v:Mod[])=>setSuggestions(v.slice(0,6))).catch(()=>setSuggestions([]))},350);return()=>window.clearTimeout(timer)},[query,server?.id,kind])
- const search=async()=>{if(!server){notify('Create or select a server first.');return}setLoading(true);try{setResults(await window.yeekAPI.searchModrinth(query,server.minecraftVersion,server.software,kind));setChosen(null)}catch(e){notify(String(e))}finally{setLoading(false)}}
- useEffect(()=>{let live=true;if(chosen&&server)void window.yeekAPI.modrinthVersions(chosen.project_id,server.minecraftVersion,server.software,kind).then((v:any)=>{if(live)setVersions(v)}).catch((e:any)=>notify(String(e)));return()=>{live=false}},[chosen?.project_id,server?.id,kind])
- const install=async(version?:string)=>{if(!server||!chosen)return;await act('Installing '+chosen.title,async()=>{const message=kind==='modpack'?await window.yeekAPI.installModpack(server.id,chosen.project_id,version):await window.yeekAPI.installModrinth(server.id,chosen.project_id,version);notify(message)})}
- const good=server&&(kind==='plugin'?server.software==='Paper':kind==='modpack'?server.software==='Fabric':['Fabric','Forge','NeoForge'].includes(server.software))
- return <div className="content"><PageHero title="Modrinth" subtitle={<>Browse real projects compatible with your selected <em className="lime-text">Minecraft</em> server.</>} icon={<Compass/>}/>
-  <section className="panel modrinth-browser"><div className="modrinth-controls"><div className="pill-group">{(['mod','plugin','modpack'] as const).map(k=><button key={k} className={'pill '+(kind===k?'chosen':'')} onClick={()=>{setKind(k);setChosen(null)}}>{k==='mod'?<Package size={15}/>:k==='plugin'?<Shield size={15}/>:<Globe size={15}/>} {k==='mod'?'Mods':k==='plugin'?'Plugins':'Fabric modpacks'}</button>)}</div><form className="modrinth-search" onSubmit={e=>{e.preventDefault();setSuggestions([]);void search()}}><Search size={18}/><input value={query} onChange={e=>setQuery(e.target.value)} placeholder={'Search compatible '+kind+'s on Modrinth'}/><button className="button primary" disabled={!server||loading}>{loading?'Searching…':'Search'}</button>{suggestions.length>0&&<div className="modrinth-suggestions">{suggestions.map(hit=><button type="button" key={hit.project_id} onClick={()=>{setChosen(hit);setQuery(hit.title);setSuggestions([])}}>{hit.icon_url?<img src={hit.icon_url} alt=""/>:<Package size={15}/>}<span><b>{hit.title}</b><small>{hit.description}</small></span></button>)}</div>}</form></div>
-  <div className="compatibility-note">{server?<><span className={good?'green-dot':'grey-dot'}/><b>{server.name}</b><span>· {server.software} · Minecraft {server.minecraftVersion}</span>{!good&&<em>Choose a project type supported by this server.</em>}</>:<><span className="grey-dot"/>Select a server to filter compatible projects.</>}</div>
-  <div className="modrinth-body"><div className="modrinth-results">{results.length?results.map(hit=><button className={'mod-result '+(chosen?.project_id===hit.project_id?'chosen-result':'')} key={hit.project_id} onClick={()=>setChosen(hit)}>{hit.icon_url?<img src={hit.icon_url} alt=""/>:<div className="mod-icon"><Package/></div>}<div><b>{hit.title}</b><small>by {hit.author} · {hit.downloads.toLocaleString()} downloads</small><p>{hit.description}</p></div><ChevronRight size={18}/></button>):<div className="empty-inline"><Compass size={30}/><b>{loading?'Searching Modrinth…':'Search Modrinth projects'}</b><small>Search results and version compatibility come from the live Modrinth API.</small></div>}</div>
-   <aside className="panel modrinth-detail">{chosen?<><div className="project-heading">{chosen.icon_url?<img src={chosen.icon_url} alt=""/>:<Package size={34}/>}<div><h2>{chosen.title}</h2><small>by {chosen.author} · {chosen.downloads.toLocaleString()} downloads</small></div></div><p>{chosen.description}</p><div className="project-meta"><span>Type</span><b>{kind}</b><span>Server</span><b>{server?.software||'Select a server'}</b><span>Game version</span><b>{server?.minecraftVersion||'—'}</b></div><h3>Compatible versions</h3>{versions.length?versions.slice(0,5).map(v=><div className="version-row" key={v.id}><div><b>{v.version_number}</b><small>{v.loaders.join(', ')} · {v.game_versions.join(', ')}</small></div><button className="button primary" disabled={!good} onClick={()=>void install(v.id)}>{kind==='modpack'?'Install pack':'Install'}</button></div>):<p className="muted-text">No compatible version found for this server.</p>}</>:<div className="empty-inline"><Package size={30}/><b>Project details</b><small>Select a search result to see compatible versions and install it.</small></div>}</aside>
-  </div></section>
- </div>
-}
 function BackupsPage({server,act,notify}:{server?:YeekServer;act:any;notify:(s:string)=>void}){
  const [rows,setRows]=useState<Backup[]>([]),[schedule,setSchedule]=useState(0)
  const refresh=()=>server?window.yeekAPI.listBackups(server.id).then(setRows).catch((e:any)=>notify(String(e))):undefined
@@ -295,7 +311,7 @@ function UpdateCard({update,onCheck,onDownload,onInstall}:{update:UpdateState;on
   <div className="update-actions">{update.status==='available'&&<button className="button primary" onClick={onDownload}><Download size={15}/>Download update</button>}{update.status==='downloaded'&&<button className="button primary" onClick={onInstall}><RefreshCw size={15}/>Restart and install</button>}{update.status!=='downloading'&&update.status!=='downloaded'&&<button className="button secondary" disabled={update.status==='checking'} onClick={onCheck}><RefreshCw size={14}/>Check for updates</button>}</div>
  </div>
 }
-function SettingsPage({profile,setProfile,update,onCheckUpdate,onDownloadUpdate,onInstallUpdate}:{profile:string;setProfile:(v:string)=>void;update:UpdateState;onCheckUpdate:()=>void;onDownloadUpdate:()=>void;onInstallUpdate:()=>void}){
+function SettingsPage({profile,setProfile,reduceMotion,setReduceMotion,update,onCheckUpdate,onDownloadUpdate,onInstallUpdate}:{profile:string;setProfile:(v:string)=>void;reduceMotion:boolean;setReduceMotion:(v:boolean)=>void;update:UpdateState;onCheckUpdate:()=>void;onDownloadUpdate:()=>void;onInstallUpdate:()=>void}){
  const [name,setName]=useState(profile)
  const valid=/^[A-Za-z0-9_]{3,16}$/.test(name)
  return <div className="content settings-workspace"><PageHero title="Settings" subtitle="Manage your local profile and Yeek updates." icon={<Settings/>}/>
@@ -303,7 +319,10 @@ function SettingsPage({profile,setProfile,update,onCheckUpdate,onDownloadUpdate,
    <section className="panel profile-settings"><div className="section-kicker">LOCAL ACCOUNT</div><h2><UserRound/>Profile</h2><div className="profile-settings-body"><div className="avatar-large"><img src={yeekLogo} alt=""/></div><div className="profile-edit"><label htmlFor="profile-name">Display name</label><input id="profile-name" value={name} maxLength={16} onChange={e=>setName(e.target.value)}/><small>3–16 letters, numbers or underscores.</small><button className="button primary" disabled={!valid||name===profile} onClick={()=>setProfile(name)}>Save profile</button></div></div></section>
    <section className="panel latest-settings"><div className="section-kicker">RELEASE CHANNEL</div><h2><Bell/>Updates</h2><UpdateCard update={update} onCheck={onCheckUpdate} onDownload={onDownloadUpdate} onInstall={onInstallUpdate}/></section>
    <section className="panel general-settings"><div className="section-kicker">THIS DEVICE</div><h2><HardDrive/>Local workspace</h2><p>Server files, runtimes and backups are stored in Yeek's application data folder. Java and memory are configured per server.</p></section>
-   <section className="panel appearance-settings"><div className="section-kicker">INTERFACE</div><h2><Palette/>Workspace appearance</h2><p>Yeek uses one neutral workspace. Colors identify actions, server states and tools throughout the app.</p><div className="semantic-swatches"><i/><i/><i/><i/><i/></div></section>
+   <section className="panel appearance-settings"><div className="section-kicker">INTERFACE</div><h2><Palette/>Workspace appearance</h2><p>Colors identify actions, server states and tools throughout the workspace.</p><div className="semantic-swatches"><i/><i/><i/><i/><i/></div>
+    <div className="motion-setting"><span><b>Reduce motion</b><small>Turn off decorative animation. System motion preferences are always respected.</small></span>
+     <button role="switch" aria-label="Reduce motion" aria-checked={reduceMotion} className={'switch '+(reduceMotion?'on':'')} onClick={()=>setReduceMotion(!reduceMotion)}><i/></button>
+    </div></section>
   </div></div>
 }
 function AboutPage({version}:{version:string}){return <div className="content"><PageHero title="About Yeek" subtitle="A modern server manager for Minecraft." icon={<Info/>}/><section className="panel about-page"><div className="about-logo"><img src={yeekLogo} alt="Yeek mascot"/><b>Yeek</b></div><h2>Yeek v{version}</h2><p>Manage Minecraft servers, files, Modrinth projects, and backups from one place.</p><small>Server files and profile settings are stored locally.</small></section></div>}

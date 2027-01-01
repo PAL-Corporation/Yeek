@@ -6,4 +6,5 @@ import './responsive.css'
 import './motion.css'
 import './workspace.css'
 import './polish.css'
+import './studio.css'
 ReactDOM.createRoot(document.getElementById('root')!).render(<React.StrictMode><App /></React.StrictMode>)

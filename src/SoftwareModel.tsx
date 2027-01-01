@@ -93,3 +93,8 @@ export function SoftwareModel({software,color}:{software:Sw;color:string}) {
     </svg>
   </div>
 }
+export function SoftwareGlyph({software}:{software:Sw}) {
+  return <svg className="software-glyph" viewBox="26 12 170 137" aria-hidden="true">
+    {renderFaces(makeModel(software),32).map((face,i)=><polygon key={i} points={face.screen.map(p=>p.join(',')).join(' ')} fill={face.fill} stroke={face.fill} strokeWidth=".55" strokeLinejoin="round"/>)}
+  </svg>
+}

@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { ArrowLeft, ArrowRight, Box, Check, CircleAlert, Cpu, Download, Layers3, LoaderCircle, MemoryStick, Package, RefreshCw, Server, ShieldCheck, Sparkles, X, Zap } from 'lucide-react'
 import type { Sw, YeekServer } from './App'
-import { SoftwareModel } from './SoftwareModel'
+import { SoftwareGlyph, SoftwareModel } from './SoftwareModel'
 
 const editions: { id: Sw; description: string; detail: string; icon: typeof Box; color: string }[] = [
   { id: 'Paper', description: 'Optimized multiplayer', detail: 'Bukkit and Paper plugins', icon: Zap, color: '#78b7ff' },
@@ -104,9 +104,9 @@ export function CreateServerDialog({ close, act, onCreated }: {
           <h1 id="wizard-title" tabIndex={-1} ref={heading}>{step === 0 ? 'Choose your server engine' : step === 1 ? 'Configure your server' : 'Ready to install?'}</h1>
           <p className="wizard-intro">{step === 0 ? 'Choose the software that fits your world and the version your players use.' : step === 1 ? 'Give your server a name and set its Java memory allocation.' : 'Review the installation settings and accept the Minecraft EULA to continue.'}</p>
           {step === 0 && <>
-            <div className="edition-grid">{editions.map(({ id, description, detail, icon: Icon, color }) =>
+            <div className="edition-grid">{editions.map(({ id, description, detail, color }) =>
               <button key={id} type="button" className={'edition-card ' + (software === id ? 'selected' : '')} style={{ '--edition-color': color } as React.CSSProperties} aria-pressed={software === id} onClick={() => setSoftware(id)}>
-                <span className="edition-icon"><Icon size={21}/></span><span><b>{id}</b><small>{description}</small><em>{detail}</em></span>
+                <span className="edition-icon"><SoftwareGlyph software={id}/></span><span><b>{id}</b><small>{description}</small><em>{detail}</em></span>
                 {software === id && <Check className="edition-check" size={16}/>}
               </button>)}</div>
             <label className="wizard-field">Minecraft version
