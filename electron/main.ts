@@ -1,8 +1,11 @@
-import { app, BrowserWindow, ipcMain, screen } from 'electron'
+import { app, BrowserWindow, dialog, ipcMain, screen } from 'electron'
 import { join } from 'node:path'
 import { autoUpdater } from 'electron-updater'
 import { registerYeekService } from './yeek-service'
 let mainWindow: BrowserWindow | null = null
+let service: Awaited<ReturnType<typeof registerYeekService>> | null = null
+let quitReady = false
+let quitting = false
 type UpdateState = { status: 'checking' | 'available' | 'not-available' | 'downloading' | 'downloaded' | 'error'; currentVersion: string; version?: string; percent?: number; error?: string; notes?: string }
 let updateState: UpdateState = { status: 'checking', currentVersion: app.getVersion() }
 function setUpdateState(state: UpdateState) {
@@ -39,6 +42,7 @@ function registerUpdater() {
     return updateState
   })
   ipcMain.handle('update:install', () => {
+    if (service?.hasActiveServer()) throw new Error('Stop the running server before installing an update.')
     if (updateState.status === 'downloaded') autoUpdater.quitAndInstall(false, true)
     return updateState.status === 'downloaded'
   })
@@ -56,13 +60,30 @@ function createWindow() {
   if (process.env.ELECTRON_RENDERER_URL) mainWindow.loadURL(process.env.ELECTRON_RENDERER_URL)
   else mainWindow.loadFile(join(__dirname, '../renderer/index.html'))
 }
-app.whenReady().then(async () => {
+const instanceLock = app.requestSingleInstanceLock()
+if (!instanceLock) app.quit()
+app.on('second-instance', () => { if (mainWindow) { if (mainWindow.isMinimized()) mainWindow.restore(); mainWindow.focus() } })
+if (instanceLock) app.whenReady().then(async () => {
   registerUpdater()
   ipcMain.on('window:minimize', () => mainWindow?.minimize())
   ipcMain.on('window:toggle-maximize', () => { if (!mainWindow) return; mainWindow.isMaximized() ? mainWindow.unmaximize() : mainWindow.maximize() })
   ipcMain.on('window:close', () => mainWindow?.close())
-  await registerYeekService(() => mainWindow)
+  service = await registerYeekService(() => mainWindow)
   createWindow()
   app.on('activate', () => { if (BrowserWindow.getAllWindows().length === 0) createWindow() })
 }).catch(error => { console.error('[Yeek] Startup failed', error); app.quit() })
 app.on('window-all-closed', () => { if (process.platform !== 'darwin') app.quit() })
+app.on('before-quit', event => {
+  if (quitReady || !service) return
+  event.preventDefault()
+  if (quitting) return
+  quitting = true
+  void service.shutdown().then(() => {
+    quitReady = true
+    app.quit()
+  }).catch(error => {
+    quitting = false
+    console.error('[Yeek] Shutdown failed', error)
+    dialog.showErrorBox('Server still running', 'Yeek could not stop the server. Check the server process before closing Yeek. ' + String(error))
+  })
+})

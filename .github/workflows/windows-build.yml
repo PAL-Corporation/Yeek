@@ -25,6 +25,11 @@ jobs:
         with:
           node-version: 22
           cache: npm
+      - name: Set up Java for isolated server tests
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
       - name: Install locked dependencies
         run: npm ci
       - name: Set monotonic preview version
@@ -34,6 +39,8 @@ jobs:
         run: npm run typecheck
       - name: Build Windows installer
         run: npm run package:win
+      - name: Test server lifecycle and responsive UI
+        run: npm run test:integration
       - name: Upload installer for testing
         uses: actions/upload-artifact@v4
         with:

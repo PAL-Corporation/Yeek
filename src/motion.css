@@ -1,0 +1,73 @@
+.app-shell {
+  --surface-line: color-mix(in srgb, var(--accent) 18%, #303136);
+}
+
+.page-scroll > .content {
+  animation: page-enter 280ms cubic-bezier(.2,.7,.2,1) both;
+}
+
+@keyframes page-enter {
+  from { transform: translateY(7px); }
+  to { transform: translateY(0); }
+}
+
+.welcome-hero {
+  isolation: isolate;
+  border-radius: 14px;
+  border: 1px solid #232529;
+  background-size: auto, auto 210%;
+  background-position: left top, calc(100% + var(--hero-shift-x, 0px)) calc(22% + var(--hero-shift-y, 0px));
+  background-color: #090a0b;
+}
+
+.welcome-hero::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  background: linear-gradient(115deg, transparent 48%, #ffffff08 50%, transparent 53%);
+  background-size: 240% 100%;
+  animation: hero-light 12s ease-in-out infinite;
+}
+
+@keyframes hero-light {
+  0%, 65%, 100% { background-position: 100% 0; opacity: 0; }
+  75% { opacity: 1; }
+  90% { background-position: 0 0; opacity: 0; }
+}
+
+.nav-item, .pill, .button, .quick-card, .server-card, .home-server-row,
+.metric-card, .profile-chip, .mini-icon {
+  transition: color 180ms ease, background-color 180ms ease, border-color 180ms ease,
+    transform 220ms cubic-bezier(.2,.8,.2,1), box-shadow 220ms ease;
+}
+
+.nav-item.active {
+  box-shadow: inset 3px 0 0 var(--accent), 0 0 20px color-mix(in srgb, var(--accent) 7%, transparent);
+}
+
+.server-manager-toolbar .pill { cursor: pointer; }
+.server-manager-toolbar .pill:hover { border-color: var(--surface-line); }
+.button.primary:active:not(:disabled), .quick-card:active { transform: scale(.97); }
+.toast { animation: toast-enter 240ms cubic-bezier(.2,.8,.2,1) both; }
+@keyframes toast-enter {
+  from { opacity: 0; translate: 0 10px; }
+  to { opacity: 1; translate: 0 0; }
+}
+
+@media (max-width: 1100px) {
+  .settings-grid { grid-template-columns: minmax(0, 1fr); }
+  .settings-grid > * { min-width: 0; }
+  .appearance-body { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+
+@media (max-width: 650px) {
+  .welcome-hero { background-size: auto, auto 155%; }
+  .appearance-body { grid-template-columns: minmax(0, 1fr); }
+  .profile-settings-body, .theme-options, .color-options { flex-wrap: wrap; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .page-scroll > .content, .welcome-hero::after, .toast { animation: none; }
+}

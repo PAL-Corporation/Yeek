@@ -18,7 +18,8 @@ const q=(s:string)=>"'" + s.replace(/'/g,"''") + "'"
 const clean=(s:string)=>String(s||'').trim().replace(/[<>:"/\\|?*\x00-\x1f]/g,'-').replace(/[. ]+$/g,'').slice(0,48)||'Yeek Server'
 const valid=(id:string)=>{if(!/^[a-f0-9-]{36}$/i.test(id))throw new Error('Invalid server identifier.')}
 const javaFor=(v:string)=>{const p=v.split('.').map(Number);return p[1]<17?8:p[1]===17?16:p[1]<20||(p[1]===20&&(p[2]||0)<5)?17:21}
-async function powershell(script:string,cwd?:string):Promise<string>{return new Promise((resolvePromise,reject)=>{const c=spawn('powershell.exe',['-NoLogo','-NoProfile','-NonInteractive','-ExecutionPolicy','Bypass','-EncodedCommand',Buffer.from(script,'utf16le').toString('base64')],{cwd,windowsHide:true});let out='',err='';c.stdout.setEncoding('utf8');c.stderr.setEncoding('utf8');c.stdout.on('data',x=>out+=x);c.stderr.on('data',x=>err+=x);c.on('error',reject);c.on('close',n=>n===0?resolvePromise(out.trim()):reject(new Error(err.trim()||out.trim()||'PowerShell failed: '+n)))})}
+async function powershell(script:string,cwd?:string):Promise<string>{return new Promise((resolvePromise,reject)=>{const c=spawn('powershell.exe',['-NoLogo','-NoProfile','-NonInteractive','-ExecutionPolicy','Bypass','-EncodedCommand',Buffer.from("$ProgressPreference='SilentlyContinue';"+script,'utf16le').toString('base64')],{cwd,windowsHide:true});let out='',err='';c.stdout.setEncoding('utf8');c.stderr.setEncoding('utf8');c.stdout.on('data',x=>out+=x);c.stderr.on('data',x=>err+=x);c.on('error',reject);c.on('close',n=>n===0?resolvePromise(out.trim()):reject(new Error(err.trim()||out.trim()||'PowerShell failed: '+n)))})}
+async function extractZip(file:string,destination:string){await powershell('$ErrorActionPreference="Stop";Add-Type -AssemblyName System.IO.Compression.FileSystem;[System.IO.Compression.ZipFile]::ExtractToDirectory('+q(file)+','+q(destination)+')')}
 async function json<T>(url:string):Promise<T>{const r=await fetch(url,{headers:{'User-Agent':agent,Accept:'application/json'},signal:AbortSignal.timeout(60000)});if(!r.ok)throw new Error('Request failed ('+r.status+'): '+url);return await r.json() as T}
 async function download(url:string,target:string,progress?:(v:number|null)=>void){const r=await fetch(url,{headers:{'User-Agent':agent},signal:AbortSignal.timeout(1200000)});if(!r.ok||!r.body)throw new Error('Download failed ('+r.status+'): '+url);await fs.mkdir(resolve(target,'..'),{recursive:true});let n=0,last=0;const total=Number(r.headers.get('content-length'))||0;const meter=new Transform({transform(b:Buffer,_e,cb){n+=b.length;if(Date.now()-last>400){last=Date.now();progress?.(total?Math.min(99,Math.round(n/total*100)):null)}cb(null,b)}});try{await pipeline(Readable.fromWeb(r.body as any),meter,createWriteStream(target));progress?.(100)}catch(e){await fs.rm(target,{force:true}).catch(()=>{});throw e}}
 async function verifyHash(file:string,hashes:Record<string,string>|undefined,label:string){
@@ -38,10 +39,19 @@ class YeekService{
   private javaRoot=join(app.getPath('userData'),'runtimes')
   private servers:Server[]=[]
   private running=new Map<string,ChildProcessWithoutNullStreams>()
+  private starting=false
+  private shuttingDown=false
+  private stopping=new Map<string,Promise<void>>()
   private started=new Map<string,number>()
   private schedulers=new Map<string,NodeJS.Timeout>()
   private statTimers=new Map<string,NodeJS.Timeout>()
   constructor(private window:()=>BrowserWindow|null){}
+  hasActiveServer(){return this.starting||this.running.size>0}
+  async shutdown(){
+    this.shuttingDown=true
+    await Promise.all([...this.running.keys()].map(id=>this.stop(id,false)))
+    for(const timer of [...this.schedulers.values(),...this.statTimers.values()])clearInterval(timer)
+  }
   private emit(x:object){this.window()?.webContents.send('yeek:event',x)}
   private on(ch:string,fn:(...a:any[])=>any){ipcMain.handle(ch,async(...a)=>{try{return await fn(...a)}catch(e){const message=e instanceof Error?e.message:String(e);this.emit({type:'error',message});throw new Error(message)}})}
   async register(){
@@ -108,7 +118,7 @@ class YeekService{
     const zip=join(this.javaRoot,'temurin-'+major+'.zip'),target=join(this.javaRoot,'java-'+major)
     this.progress(id,'Downloading Eclipse Temurin Java '+major)
     await download('https://api.adoptium.net/v3/binary/latest/'+major+'/ga/windows/x64/jre/hotspot/normal/eclipse',zip,n=>this.progress(id,'Downloading Java '+major,n))
-    await fs.mkdir(target,{recursive:true});await powershell('$ErrorActionPreference="Stop"; Expand-Archive -LiteralPath '+q(zip)+' -DestinationPath '+q(target)+' -Force')
+    await fs.mkdir(target,{recursive:true});await extractZip(zip,target)
     await fs.rm(zip,{force:true});const found=await this.findJava(major);if(!found)throw new Error('Java downloaded but java.exe was not found.');return found
   }
   private async install(s:Server):Promise<PublicServer>{
@@ -153,25 +163,36 @@ class YeekService{
   private async deleteServer(id:string){const s=this.get(id);if(s.favorite)throw new Error('Remove this server from Favorites before deleting it.');if(this.running.has(id))throw new Error('Stop this server before deleting it.');this.servers=this.servers.filter(x=>x.id!==id);await Promise.all([fs.rm(this.dir(id),{recursive:true,force:true}),fs.rm(join(this.backupsRoot,id),{recursive:true,force:true})]);const a=this.schedulers.get(id),b=this.statTimers.get(id);if(a)clearInterval(a);if(b)clearInterval(b);this.schedulers.delete(id);this.statTimers.delete(id);await this.persist();this.emit({type:'servers',servers:this.list()});return true}
   private async start(id:string){
     const s=this.get(id);if(this.running.has(id))throw new Error('This server is already running.');if(!s.installed)throw new Error('Install server software first.');if(!s.eulaAccepted)throw new Error('Accept the Minecraft EULA before starting.')
+    if(this.shuttingDown||this.starting||this.running.size)throw new Error('Only one server can run at a time. Stop the current server first.')
+    this.starting=true
+    try{
     const java=await this.ensureJava(javaFor(s.minecraftVersion),id),dir=this.dir(id);let command=java,args=['-Xms'+s.initialMemory+'G','-Xmx'+s.maxMemory+'G']
     try{await fs.access(join(dir,'run.bat'));command='cmd.exe';args=['/d','/s','/c','"'+join(dir,'run.bat')+'" nogui']}catch{try{await fs.access(join(dir,'server.jar'))}catch{throw new Error('Server JAR is missing. Reinstall this server.')};args.push('-jar',join(dir,'server.jar'),'nogui')}
+    if(this.shuttingDown)throw new Error('Yeek is shutting down.')
     const p=spawn(command,args,{cwd:dir,windowsHide:true,stdio:['pipe','pipe','pipe']}) as ChildProcessWithoutNullStreams;this.running.set(id,p);this.started.set(id,Date.now())
     p.stdout.setEncoding('utf8');p.stderr.setEncoding('utf8');p.stdout.on('data',x=>this.console(id,String(x)));p.stderr.on('data',x=>this.console(id,String(x)))
-    p.on('error',e=>{this.console(id,'\n[Yeek] '+e.message+'\n');this.running.delete(id);this.emit({type:'servers',servers:this.list()})})
-    p.on('close',code=>{this.running.delete(id);this.started.delete(id);this.console(id,'\n[Yeek] Process exited with code '+code+'.\n');this.emit({type:'servers',servers:this.list()})})
+    p.on('error',e=>{this.console(id,'\n[Yeek] '+e.message+'\n')})
+    p.on('close',code=>{if(this.running.get(id)===p){this.running.delete(id);this.started.delete(id)}this.console(id,'\n[Yeek] Process exited with code '+code+'.\n');this.emit({type:'servers',servers:this.list()})})
     this.emit({type:'servers',servers:this.list()});return this.public(s)
+    }finally{this.starting=false}
   }
   private async stop(id:string,force:boolean){
     this.get(id);const p=this.running.get(id);if(!p)return
-    if(force){if(process.platform==='win32'&&p.pid)spawnSync('taskkill',['/pid',String(p.pid),'/t','/f'],{windowsHide:true});else p.kill('SIGKILL');this.running.delete(id);this.started.delete(id);this.emit({type:'servers',servers:this.list()});return}
-    if(!p.stdin.destroyed)p.stdin.write('stop\n')
-    await new Promise<void>(done=>{let ended=false;const timer=setTimeout(()=>{if(ended)return;ended=true;if(process.platform==='win32'&&p.pid)spawnSync('taskkill',['/pid',String(p.pid),'/t','/f'],{windowsHide:true});else p.kill('SIGTERM');done()},30000);p.once('close',()=>{if(!ended){ended=true;clearTimeout(timer);done()}})})
-    this.running.delete(id);this.started.delete(id);this.emit({type:'servers',servers:this.list()})
+    const pending=this.stopping.get(id);if(pending)return pending
+    const terminate=()=>{if(process.platform==='win32'&&p.pid){const result=spawnSync('taskkill',['/pid',String(p.pid),'/t','/f'],{windowsHide:true});if(result.status!==0)p.kill()}else p.kill('SIGKILL')}
+    const operation=new Promise<void>((done,reject)=>{
+      let deadline:NodeJS.Timeout
+      const timer=setTimeout(()=>{terminate();deadline=setTimeout(()=>reject(new Error('Server did not exit. Check its process before starting another.')),5000)},force?0:30000)
+      p.once('close',()=>{clearTimeout(timer);if(deadline)clearTimeout(deadline);done()})
+      if(!force&&!p.stdin.destroyed)p.stdin.write('stop\n',()=>{})
+    })
+    this.stopping.set(id,operation)
+    try{await operation}finally{this.stopping.delete(id)}
   }
   private command(id:string,cmd:string){const p=this.running.get(id),c=String(cmd).trim();if(!p||p.exitCode!==null)throw new Error('The server is not running.');if(!c||/[\r\n]/.test(c))throw new Error('Enter one command at a time.');p.stdin.write(c+'\n')}
   private console(id:string,text:string){this.emit({type:'console',serverId:id,text});void fs.appendFile(join(app.getPath('userData'),'server-console-'+id+'.log'),text,'utf8').catch(()=>{})}
   private watchStats(id:string){
-    this.get(id);const old=this.statTimers.get(id);if(old)clearInterval(old)
+    this.get(id);for(const timer of this.statTimers.values())clearInterval(timer);this.statTimers.clear()
     const tick=async()=>{const p=this.running.get(id);let cpu:number|null=null,memory:number|null=null;if(p?.pid&&process.platform==='win32'){try{const v=JSON.parse(await powershell('$p=Get-CimInstance Win32_PerfFormattedData_PerfProc_Process -Filter "IDProcess = '+Number(p.pid)+'" | Select-Object -First 1;if($p){@{cpu=[math]::Round($p.PercentProcessorTime/[Environment]::ProcessorCount,1);memory=[int64]$p.WorkingSetPrivate}|ConvertTo-Json -Compress}'));cpu=Number.isFinite(v.cpu)?v.cpu:null;memory=Number.isFinite(v.memory)?v.memory:null}catch{}}this.emit({type:'stats',stats:{serverId:id,cpu,memoryBytes:memory,uptimeSeconds:p?Math.floor((Date.now()-(this.started.get(id)||Date.now()))/1000):0}})}
     void tick();this.statTimers.set(id,setInterval(()=>void tick(),5000))
   }
@@ -234,7 +255,7 @@ class YeekService{
     const temp=join(app.getPath('temp'),'yeek-pack-'+randomUUID()),mr=join(temp,'pack.mrpack'),zip=join(temp,'pack.zip'),unpack=join(temp,'files');await fs.mkdir(unpack,{recursive:true})
     try{
       await download(file.url,mr,n=>this.progress(id,'Downloading Fabric modpack',n));await verifyHash(mr,file.hashes,v.name+' modpack');await fs.copyFile(mr,zip)
-      await powershell('$ErrorActionPreference="Stop";Expand-Archive -LiteralPath '+q(zip)+' -DestinationPath '+q(unpack)+' -Force')
+      await extractZip(zip,unpack)
       const index=JSON.parse(await fs.readFile(join(unpack,'modrinth.index.json'),'utf8')) as any
       for(const item of index.files||[]){if(item.env?.server==='unsupported')continue;const rel=String(item.path).replace(/\\/g,'/');if(rel.startsWith('/')||rel.split('/').includes('..'))throw new Error('Modpack has an unsafe path.');if(!item.downloads?.[0])continue;const target=join(this.dir(id),rel);await fs.mkdir(resolve(target,'..'),{recursive:true});const tmp=join(temp,randomUUID()+extname(rel));await download(item.downloads[0],tmp);await verifyHash(tmp,item.hashes,'Modpack file '+basename(rel));await fs.copyFile(tmp,target)}
       for(const overrides of ['overrides','server-overrides']){try{await fs.cp(join(unpack,overrides),this.dir(id),{recursive:true,force:true})}catch(e){if((e as NodeJS.ErrnoException).code!=='ENOENT')throw e}}
@@ -244,7 +265,7 @@ class YeekService{
   private backupFolder(id:string){return join(this.backupsRoot,id)}
   private async backup(id:string,automatic:boolean):Promise<Backup>{
     this.get(id);const folder=this.backupFolder(id);await fs.mkdir(folder,{recursive:true});const bid=randomUUID(),file=join(folder,bid+'.zip'),name=(automatic?'Automatic ':'Backup ')+new Date().toISOString().replace(/[T:]/g,'-').slice(0,19)
-    this.progress(id,'Creating server backup');const proc=this.running.get(id);if(proc&&!proc.stdin.destroyed){proc.stdin.write('save-off\nsave-all flush\n');await new Promise(r=>setTimeout(r,1200))}try{await powershell('$ErrorActionPreference="Stop";Compress-Archive -Path (Join-Path '+q(this.dir(id))+' "*") -DestinationPath '+q(file)+' -Force')}finally{if(proc&&!proc.stdin.destroyed)proc.stdin.write('save-on\n')}
+    this.progress(id,'Creating server backup');const proc=this.running.get(id);if(proc&&!proc.stdin.destroyed){proc.stdin.write('save-off\nsave-all flush\n');await new Promise(r=>setTimeout(r,1200))}try{await powershell('$ErrorActionPreference="Stop";Add-Type -AssemblyName System.IO.Compression.FileSystem;[System.IO.Compression.ZipFile]::CreateFromDirectory('+q(this.dir(id))+','+q(file)+')')}finally{if(proc&&!proc.stdin.destroyed)proc.stdin.write('save-on\n')}
     const stat=await fs.stat(file),row:Backup={id:bid,serverId:id,name,file,createdAt:new Date().toISOString(),size:stat.size,automatic};await fs.writeFile(join(folder,bid+'.json'),JSON.stringify(row,null,2),'utf8');this.progress(id,'Backup created',100);return row
   }
   private async backups(id:string):Promise<Backup[]>{this.get(id);const folder=this.backupFolder(id),names=await fs.readdir(folder).catch(()=>[]),rows:Backup[]=[];for(const n of names.filter(x=>x.endsWith('.json'))){try{const row=JSON.parse(await fs.readFile(join(folder,n),'utf8')) as Backup;if(row.serverId===id)rows.push(row)}catch{}}return rows.sort((a,b)=>b.createdAt.localeCompare(a.createdAt))}
@@ -254,7 +275,7 @@ class YeekService{
   private async restore(id:string,bid:string){
     const row=await this.record(id,bid);if(this.running.has(id))throw new Error('Stop this server before restore.');await this.backup(id,true)
     const temp=join(app.getPath('temp'),'yeek-restore-'+randomUUID());await fs.mkdir(temp,{recursive:true})
-    try{await powershell('$ErrorActionPreference="Stop";Expand-Archive -LiteralPath '+q(row.file)+' -DestinationPath '+q(temp)+' -Force');await fs.rm(this.dir(id),{recursive:true,force:true});await fs.mkdir(this.dir(id),{recursive:true});await fs.cp(temp,this.dir(id),{recursive:true,force:true})}finally{await fs.rm(temp,{recursive:true,force:true}).catch(()=>{})}
+    try{await extractZip(row.file,temp);await fs.rm(this.dir(id),{recursive:true,force:true});await fs.mkdir(this.dir(id),{recursive:true});await fs.cp(temp,this.dir(id),{recursive:true,force:true})}finally{await fs.rm(temp,{recursive:true,force:true}).catch(()=>{})}
   }
 }
-export async function registerYeekService(window:()=>BrowserWindow|null){await new YeekService(window).register()}
+export async function registerYeekService(window:()=>BrowserWindow|null){const service=new YeekService(window);await service.register();return service}
