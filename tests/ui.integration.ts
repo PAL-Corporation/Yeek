@@ -30,9 +30,14 @@ app.whenReady().then(async () => {
   ipcMain.removeHandler('server:versions')
   ipcMain.handle('server:versions', () => ['1.21.1','1.20.4'])
   let javaReady = true
+  let javaStatusFails = false
+  let versionFailures = 0
   let betaUpdates = false
   ipcMain.removeHandler('java:status')
-  ipcMain.handle('java:status', () => ({ major: 21, ready: javaReady, managed: false, canInstall: true }))
+  ipcMain.handle('java:status', () => {
+    if (javaStatusFails) throw new Error('Runtime scan failed')
+    return { major: 21, ready: javaReady, managed: false, canInstall: true }
+  })
   ipcMain.removeHandler('java:install')
   ipcMain.handle('java:install', () => { javaReady = true; return { major: 21, ready: true, managed: true, canInstall: true } })
   const giantIcon='data:image/svg+xml,'+encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="4096" height="2048"><rect width="4096" height="2048" fill="#58cbe8"/></svg>')
@@ -43,7 +48,10 @@ app.whenReady().then(async () => {
   ipcMain.removeHandler('modrinth:search')
   ipcMain.handle('modrinth:search',()=>projects)
   ipcMain.removeHandler('modrinth:versions')
-  ipcMain.handle('modrinth:versions',()=>[{id:'version1',version_number:'1.0',loaders:['fabric'],game_versions:['1.21.1']}])
+  ipcMain.handle('modrinth:versions',(_event, project:string)=>{
+    if(project==='test2' && versionFailures++===0)throw new Error('Temporary version failure')
+    return [{id:'version1',version_number:'1.0',loaders:['fabric'],game_versions:['1.21.1']}]
+  })
   ipcMain.handle('app:version', () => 'test')
   ipcMain.handle('update:state', () => ({ status: 'not-available', currentVersion: 'test' }))
   ipcMain.handle('update:set-beta', (_event, enabled: boolean) => { betaUpdates = Boolean(enabled); return betaUpdates })
@@ -117,6 +125,13 @@ app.whenReady().then(async () => {
     await run(`document.querySelector('[aria-label="Modrinth"]').click()`)
     await wait()
     assert.ok(await run(`Boolean(document.querySelector('.discovery-result'))`),'Discovery results at '+width)
+    if(width===1672){
+      await run(`document.querySelectorAll('.discovery-result')[1].click()`);await wait()
+      assert.ok(await run(`Boolean(document.querySelector('.discovery-detail [role="alert"]'))`),'Version errors are announced')
+      await run(`[...document.querySelectorAll('.discovery-detail button')].find(b=>b.textContent.includes('Retry versions')).click()`);await wait()
+      assert.ok(await run(`Boolean(document.querySelector('.discovery-version'))`),'Version retry recovers')
+      await run(`document.querySelector('.discovery-result').click()`);await wait()
+    }
     await run(`(() => {const el=document.querySelector('.discovery-search input');el.focus();Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(el,'test');el.dispatchEvent(new Event('input',{bubbles:true}))})()`)
     await new Promise(resolve=>setTimeout(resolve,700))
     const art=await run(`[...document.querySelectorAll('.discovery-suggestions .project-art')].map(e=>({w:e.getBoundingClientRect().width,h:e.getBoundingClientRect().height}))`)
@@ -129,6 +144,7 @@ app.whenReady().then(async () => {
     await run(`document.querySelector('.discovery-search').requestSubmit()`)
     await wait()
     assert.ok(await run(`Boolean(document.querySelector('.discovery-project-heading')&&document.querySelector('.discovery-version'))`),'Project selection and versions at '+width)
+    assert.ok(await run(`document.querySelector('.discovery-list-heading').textContent.includes('Popular projects')`),'Selecting a suggestion does not relabel the popular results')
     await run(`document.querySelector('[aria-label="Servers"]').click()`)
     await wait()
     await run(`[...document.querySelectorAll('.server-tabbar button')].find(b => b.textContent === 'Properties').click()`)
@@ -148,6 +164,7 @@ app.whenReady().then(async () => {
       }
       assert.equal(models.size,5,'Each software has a distinct model')
       javaReady = false
+      javaStatusFails = true
       await run(`document.querySelectorAll('.edition-card')[0].click()`)
       await wait()
     }
@@ -156,6 +173,9 @@ app.whenReady().then(async () => {
     await wait()
     assert.ok(await run(`Boolean(document.querySelector('.memory-config'))`),'World setup opens at '+width)
     if (width === 1280) {
+      assert.ok(await run(`document.querySelector('.runtime-copy').textContent.includes('Java runtime check failed')`),'Runtime scan failure is identified')
+      javaStatusFails = false
+      await run(`document.querySelector('.runtime-action').click()`);await wait()
       assert.ok(await run(`Boolean(document.querySelector('.runtime-action'))`))
       await run(`document.querySelector('.runtime-action').click()`)
       await wait()

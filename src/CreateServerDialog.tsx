@@ -79,7 +79,7 @@ export function CreateServerDialog({ close, act, onCreated }: {
   }, [close, submitting, javaBusy])
 
   const install = async () => {
-    if (!nameValid || !memoryValid || !version || !eula || submitting) return
+    if (!nameValid || !memoryValid || !version || !java?.ready || !eula || submitting) return
     setSubmitting(true)
     const result = await act('Installing ' + software + ' server', () => window.yeekAPI.createServer({
       name: name.trim(), software, minecraftVersion: version,
@@ -96,7 +96,7 @@ export function CreateServerDialog({ close, act, onCreated }: {
         <SoftwareModel software={software} color={selected.color}/>
         <div className="wizard-rail-copy"><span className="section-kicker">NEW SERVER</span><h2>{software}</h2><p>{selected.detail}</p></div>
         <ol className="wizard-steps">
-          {steps.map((label, index) => <li key={label} className={index === step ? 'current' : index < step ? 'complete' : ''}>
+          {steps.map((label, index) => <li key={label} aria-current={index === step ? 'step' : undefined} className={index === step ? 'current' : index < step ? 'complete' : ''}>
             <span>{index < step ? <Check size={16}/> : String(index + 1).padStart(2, '0')}</span>{label}
           </li>)}
         </ol>
@@ -113,16 +113,16 @@ export function CreateServerDialog({ close, act, onCreated }: {
                 {software === id && <Check className="edition-check" size={16}/>}
               </button>)}</div>
             <label className="wizard-field">Minecraft version
-              {versionError ? <span className="wizard-error"><CircleAlert size={16}/> {versionError} <button onClick={() => setRetry(n => n + 1)}><RefreshCw size={14}/> Retry</button></span> :
-                versions.length ? <select value={version} onChange={e => setVersion(e.target.value)}>{versions.map(v => <option key={v}>{v}</option>)}</select> :
-                <span className="wizard-loading"><LoaderCircle className="spin" size={16}/> Loading available versions</span>}
+              {versionError ? <span className="wizard-error"><CircleAlert size={16}/> <span role="alert">{versionError}</span> <button onClick={() => setRetry(n => n + 1)}><RefreshCw size={14}/> Retry</button></span> :
+                versions.length ? <select value={version} onChange={e => { setJava(null); setJavaError(''); setVersion(e.target.value) }}>{versions.map(v => <option key={v}>{v}</option>)}</select> :
+                <span className="wizard-loading" role="status"><LoaderCircle className="spin" size={16}/> Loading available versions</span>}
             </label>
           </>}
           {step === 1 && <>
             <label className="wizard-field">Server name<input autoFocus value={name} maxLength={48} onChange={e => setName(e.target.value)} placeholder="e.g. Survival Realm"/><small>Use at least two characters. You can rename it later.</small></label>
             <div className={'runtime-card '+(java?.ready?'runtime-ready':'')}>
               <div className="runtime-symbol"><Cpu size={21}/></div>
-              <div className="runtime-copy"><b>{java ? 'Java '+java.major+' runtime' : 'Checking Java runtime'}</b>
+              <div className="runtime-copy" aria-live="polite"><b>{javaError ? 'Java runtime check failed' : java ? 'Java '+java.major+' runtime' : 'Checking Java runtime'}</b>
                 <small>{javaBusy ? javaProgress?.message : javaError ? javaError : java?.ready ? (java.managed?'Managed by Yeek · Ready':'Installed on this PC · Ready') : java ? 'Required for '+software+' '+version : 'Scanning this PC for a compatible runtime.'}</small>
                 {javaBusy && <div className="runtime-progress"><i style={{width:(javaProgress?.percent??20)+'%'}}/></div>}
               </div>
@@ -153,7 +153,7 @@ export function CreateServerDialog({ close, act, onCreated }: {
         <footer className="wizard-footer">
           <button className="button secondary" disabled={submitting || javaBusy} onClick={() => step ? setStep(step - 1) : close()}>{step > 0 && <ArrowLeft size={16}/>} {step ? 'Back' : 'Cancel'}</button>
           {step < 2 ? <button className="button primary" disabled={step === 0 ? !version : !nameValid || !memoryValid || !java?.ready || javaBusy} onClick={() => setStep(step + 1)}>Continue <ArrowRight size={16}/></button> :
-            <button className="button primary" disabled={!eula || submitting} onClick={() => void install()}><Check size={16}/> Install server</button>}
+            <button className="button primary" disabled={!eula || !java?.ready || submitting} onClick={() => void install()}><Check size={16}/> Install server</button>}
         </footer>
       </div>
     </section>

@@ -26,16 +26,21 @@ export function ModrinthStudio({server,act,notify}:{server?:YeekServer;act:Act;n
   const [suggestions,setSuggestions]=useState<Project[]>([]),[focused,setFocused]=useState(false),[active,setActive]=useState(-1)
   const [loading,setLoading]=useState(false),[versionLoading,setVersionLoading]=useState(false)
   const [error,setError]=useState(''),[versionError,setVersionError]=useState('')
+  const [searchedTerm,setSearchedTerm]=useState('')
+  const [versionRetry,setVersionRetry]=useState(0)
   const request=useRef(0),input=useRef<HTMLInputElement>(null)
   const good=supported(server,kind)
-  useEffect(()=>{setKind(defaultKind(server));setChosen(null);setResults([]);setQuery('');setSuggestions([]);setFocused(false)},[server?.id])
+  useEffect(()=>{
+    setKind(defaultKind(server));setChosen(null);setResults([]);setQuery('');setSearchedTerm('')
+    setSuggestions([]);setFocused(false);setError('');setLoading(false);setActive(-1)
+  },[server?.id])
   const search=async(term:string)=>{
     if(!server||!supported(server,kind))return
     const id=++request.current
     setLoading(true);setError('');setSuggestions([]);setFocused(false);setActive(-1)
     try {
       const rows=await window.yeekAPI.searchModrinth(term,server.minecraftVersion,server.software,kind) as Project[]
-      if(id===request.current){setResults(rows);setChosen(null)}
+      if(id===request.current){setResults(rows);setSearchedTerm(term);setChosen(null)}
     } catch(e){if(id===request.current)setError(e instanceof Error?e.message:String(e))}
     finally{if(id===request.current)setLoading(false)}
   }
@@ -64,13 +69,13 @@ export function ModrinthStudio({server,act,notify}:{server?:YeekServer;act:Act;n
       .catch((e:unknown)=>{if(live)setVersionError(String(e))})
       .finally(()=>{if(live)setVersionLoading(false)})
     return()=>{live=false}
-  },[chosen?.project_id,server?.id,kind])
+  },[chosen?.project_id,server?.id,kind,versionRetry])
   const selectSuggestion=(project:Project)=>{
     request.current++;setLoading(false);setChosen(project);setQuery(project.title)
     setResults(rows=>[project,...rows.filter(r=>r.project_id!==project.project_id)])
     setSuggestions([]);setFocused(false);setActive(-1);input.current?.blur()
   }
-  const changeKind=(next:Kind)=>{request.current++;setKind(next);setChosen(null);setResults([]);setQuery('');setSuggestions([]);setFocused(false);setError('')}
+  const changeKind=(next:Kind)=>{request.current++;setKind(next);setChosen(null);setResults([]);setQuery('');setSearchedTerm('');setSuggestions([]);setFocused(false);setError('');setLoading(false)}
   const install=async(version:string)=>{
     if(!server||!chosen||!good)return
     await act('Installing '+chosen.title,async()=>{
@@ -114,7 +119,7 @@ export function ModrinthStudio({server,act,notify}:{server?:YeekServer;act:Act;n
       </form>
       <div className="discovery-columns">
         <section className="discovery-list">
-          <div className="discovery-list-heading"><div><div className="section-kicker">PROJECTS</div><h2>{query?'Search results':'Popular projects'}</h2></div><span>{results.length} found</span></div>
+          <div className="discovery-list-heading"><div><div className="section-kicker">PROJECTS</div><h2>{searchedTerm?'Search results':'Popular projects'}</h2>{searchedTerm&&<small>Results for “{searchedTerm}”</small>}</div><span>{results.length} found</span></div>
           {loading?<div className="discovery-empty"><LoaderCircle className="spin"/><b>Loading projects</b></div>:
             error?<div className="discovery-empty"><b>Could not load projects</b><small>{error}</small><button className="button secondary" onClick={()=>void search(query)}><RefreshCw size={15}/>Retry</button></div>:
             results.length?<div className="discovery-results">{results.map(p=><button key={p.project_id} className={'discovery-result '+(chosen?.project_id===p.project_id?'selected':'')}
@@ -126,9 +131,10 @@ export function ModrinthStudio({server,act,notify}:{server?:YeekServer;act:Act;n
           {chosen?<><div className="discovery-project-heading"><ProjectArt key={chosen.icon_url||chosen.project_id} url={chosen.icon_url} large/><div><h2>{chosen.title}</h2><small>by {chosen.author}</small></div></div>
             <p>{chosen.description}</p><div className="discovery-facts"><span>Project type</span><b>{kind}</b><span>Server</span><b>{server?.software}</b><span>Game version</span><b>{server?.minecraftVersion}</b></div>
             <h3>Compatible versions</h3>
-            {versionLoading?<p><LoaderCircle className="spin" size={16}/> Loading versions…</p>:versionError?<p>{versionError}</p>:versions.length?versions.slice(0,5).map(v=><div className="discovery-version" key={v.id}>
+            {server?.status==='Online'&&<p role="status">Stop this server before installing content.</p>}
+            {versionLoading?<p role="status"><LoaderCircle className="spin" size={16}/> Loading versions…</p>:versionError?<><p role="alert">{versionError}</p><button className="button secondary" onClick={()=>setVersionRetry(n=>n+1)}><RefreshCw size={15}/>Retry versions</button></>:versions.length?versions.slice(0,5).map(v=><div className="discovery-version" key={v.id}>
               <span><b>{v.version_number}</b><small>{v.loaders.join(', ')} · {v.game_versions.join(', ')}</small></span>
-              <button className="button primary" onClick={()=>void install(v.id)}><Download size={15}/>Install</button>
+              <button className="button primary" disabled={server?.status==='Online'} onClick={()=>void install(v.id)}><Download size={15}/>Install</button>
             </div>):<p>No compatible version found.</p>}
           </>:<div className="discovery-detail-empty"><span><Sparkles size={28}/></span><b>Project details</b><small>Select a project to inspect its compatible versions.</small></div>}
         </aside>
