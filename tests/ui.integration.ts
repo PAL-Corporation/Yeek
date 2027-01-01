@@ -64,6 +64,10 @@ app.whenReady().then(async () => {
   ipcMain.handle('update:check', () => ({ status: 'not-available', currentVersion: 'test' }))
   const win = new BrowserWindow({ show: false, width: 1672, height: 941, useContentSize: true,
     webPreferences: { preload: join(root, 'out/preload/preload.js'), contextIsolation: true, nodeIntegration: false, sandbox: true, backgroundThrottling: false } })
+  // This isolated UI harness does not load electron/main.ts, so mirror the
+  // native window listener that the production app registers there.
+  ipcMain.removeAllListeners('window:toggle-maximize')
+  ipcMain.on('window:toggle-maximize', () => { win.isMaximized() ? win.unmaximize() : win.maximize() })
   await win.loadFile(join(root, 'out/renderer/index.html'))
   if (process.env.YEEK_TEST_SCREENSHOT) {
     await win.webContents.insertCSS('*, *::before, *::after { animation-duration: .01ms !important; transition-duration: 0ms !important; }')
