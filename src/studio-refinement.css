@@ -127,6 +127,20 @@
 .workspace-design .server-wizard { box-shadow:0 24px 80px #080b16a0; }
 .workspace-design .progress-track i,.server-wizard .runtime-progress i { background:linear-gradient(90deg,#8dbfff,#bd9bff); }
 .indeterminate-progress { animation:yeek-progress 1.3s ease-in-out infinite; }
+.workspace-design .update-channel-preference {
+  margin-top:16px;padding:13px 14px;border:1px solid #48516b;border-radius:13px;
+  background:linear-gradient(115deg,#252d43,#20263a);
+}
+.workspace-design .update-channel-preference b { color:#f4f3ff; }
+.workspace-design .update-channel-preference .channel-state {
+  display:inline-flex;vertical-align:middle;margin-left:6px;padding:2px 7px;border:1px solid #4b5365;
+  border-radius:999px;background:#303746;color:#bac3d5;font-size:9px;font-style:normal;letter-spacing:.07em;
+}
+.workspace-design .update-channel-preference .channel-state.is-beta {
+  border-color:#766398;background:#403453;color:#e4d4ff;
+}
+.workspace-design .update-channel-preference .switch:focus-visible { outline:2px solid var(--blue);outline-offset:3px; }
+.workspace-design .update-copy .tag.beta-channel { background:#39304f;border-color:#65527f;color:#e3d3ff; }
 @keyframes yeek-progress { 0%{transform:translateX(-100%)} 100%{transform:translateX(420%)} }
 @media(max-width:1100px) {
   .workspace-design .server-layout { display:flex;flex-direction:column;align-items:stretch; }

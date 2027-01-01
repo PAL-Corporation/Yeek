@@ -18,7 +18,7 @@ export type YeekServer={id:string;name:string;software:Sw;minecraftVersion:strin
 type FileRow={name:string;path:string;type:'file'|'folder';size:number;modifiedAt:string}
 type Backup={id:string;serverId:string;name:string;file:string;createdAt:string;size:number;automatic:boolean}
 type Event={type:string;serverId?:string;text?:string;message?:string;percent?:number|null;servers?:YeekServer[];stats?:Stats;update?:UpdateState}
-type UpdateState={status:'checking'|'available'|'not-available'|'downloading'|'downloaded'|'error';currentVersion:string;version?:string;percent?:number;error?:string;notes?:string}
+type UpdateState={status:'checking'|'available'|'not-available'|'downloading'|'downloaded'|'error';currentVersion:string;version?:string;percent?:number;error?:string;message?:string;notes?:string}
 type Stats={serverId:string;cpu:number|null;memoryBytes:number|null;uptimeSeconds:number}
 
 const nav:{name:Page;label:string;icon:any;group:string}[]=[
@@ -39,6 +39,7 @@ function App(){
  const [notice,setNotice]=useState(''),[busy,setBusy]=useState(''),[progress,setProgress]=useState<{id:string;message:string;percent:number|null}|null>(null)
  const [stats,setStats]=useState<Stats|null>(null),[consoleText,setConsoleText]=useState(''),[showCreate,setShowCreate]=useState(false),[ramOpen,setRamOpen]=useState(false),[maximized,setMaximized]=useState(false)
  const [appVersion,setAppVersion]=useState('0.1.1'),[update,setUpdate]=useState<UpdateState>({status:'checking',currentVersion:'0.1.1'})
+ const [betaUpdates,setBetaUpdates]=useState(()=>localStorage.getItem('yeek-beta-updates')==='true')
  const [reduceMotion,setReduceMotion]=useState(()=>localStorage.getItem('yeek-reduce-motion')==='true')
  useEffect(()=>{document.documentElement.dataset.motion=reduceMotion?'reduced':'system';localStorage.setItem('yeek-reduce-motion',String(reduceMotion))},[reduceMotion])
  useEffect(()=>{const visibility=()=>{document.documentElement.dataset.visibility=document.hidden?'hidden':'visible'};visibility();document.addEventListener('visibilitychange',visibility);return()=>document.removeEventListener('visibilitychange',visibility)},[])
@@ -55,6 +56,11 @@ function App(){
  const knownStatuses=useRef<Map<string,string>|null>(null)
  const record=(message:string)=>{const item={id:++activityId.current,message,time:Date.now(),read:false};setActivity(v=>[item,...v].slice(0,30))}
  const notify=(message:string)=>{setNotice(message);record(message);window.clearTimeout(noticeTimer.current);noticeTimer.current=window.setTimeout(()=>setNotice(''),3500)}
+ const updateBetaPreference=(enabled:boolean)=>{
+  localStorage.setItem('yeek-beta-updates',String(enabled));setBetaUpdates(enabled)
+  setUpdate(current=>({status:'checking',currentVersion:current.currentVersion}))
+  void window.yeekAPI.setBetaUpdates(enabled).then(()=>window.yeekAPI.checkForUpdate()).catch((e:any)=>setUpdate({status:'error',currentVersion:appVersion,error:e instanceof Error?e.message:String(e)}))
+ }
  useEffect(()=>()=>window.clearTimeout(noticeTimer.current),[])
  useEffect(()=>{const close=(e:KeyboardEvent)=>{if(e.key==='Escape')setPopover(null)};window.addEventListener('keydown',close);return()=>window.removeEventListener('keydown',close)},[])
  const act=async<T,>(label:string,fn:()=>Promise<T>):Promise<T|undefined>=>{setProgress(null);setBusy(label);try{return await fn()}catch(e){notify(e instanceof Error?e.message:String(e));return undefined}finally{setBusy('')}}
@@ -68,7 +74,7 @@ function App(){
    if(e.type==='update'&&e.update){const next=e.update as UpdateState;setUpdate(next);if(next.status==='available'&&next.version&&notifiedUpdate.current!==next.version){notifiedUpdate.current=next.version;notify('Yeek '+next.version+' is available to install')}}
    if(e.type==='error')notify(e.message||'Something went wrong')
  })},[])
- useEffect(()=>{let live=true;void window.yeekAPI.appVersion().then((v:string)=>{if(live)setAppVersion(v)});void window.yeekAPI.updateState().then((v:UpdateState)=>{if(live)setUpdate(v)});void window.yeekAPI.checkForUpdate();return()=>{live=false}},[])
+ useEffect(()=>{let live=true;void window.yeekAPI.appVersion().then((v:string)=>{if(live)setAppVersion(v)});void window.yeekAPI.updateState().then((v:UpdateState)=>{if(live)setUpdate(v)});void window.yeekAPI.setBetaUpdates(betaUpdates).then(()=>window.yeekAPI.checkForUpdate()).catch((e:any)=>{if(live)setUpdate({status:'error',currentVersion:appVersion,error:e instanceof Error?e.message:String(e)})});return()=>{live=false}},[])
  useEffect(()=>{if(server){let live=true;const id=server.id;void window.yeekAPI.startStats(id);setConsoleText('');setStats(null)
   void window.yeekAPI.readConsole(id).then((history:string)=>{if(live&&selectedRef.current===id)setConsoleText(current=>(history+current).slice(-60000))}).catch(()=>{})
   return()=>{live=false}
@@ -119,12 +125,12 @@ function App(){
     </div>
    </header>
    <div className="page-scroll" ref={scrollArea}>
-    {page==='Home'&&<HomePage profile={profile} servers={servers} select={id=>{setSelectedId(id);setTab('Overview');go('Servers')}} create={()=>setShowCreate(true)} go={go} update={update} onCheckUpdate={()=>void window.yeekAPI.checkForUpdate()} onDownloadUpdate={()=>void window.yeekAPI.downloadUpdate()} onInstallUpdate={installUpdate}/>}
+    {page==='Home'&&<HomePage profile={profile} servers={servers} select={id=>{setSelectedId(id);setTab('Overview');go('Servers')}} create={()=>setShowCreate(true)} go={go} update={update} betaUpdates={betaUpdates} onCheckUpdate={()=>void window.yeekAPI.checkForUpdate()} onDownloadUpdate={()=>void window.yeekAPI.downloadUpdate()} onInstallUpdate={installUpdate}/>}
     {page==='Instances'&&<InstancesPage server={servers.find(s=>s.status==='Online')} stats={stats} open={id=>{setSelectedId(id);setTab('Overview');go('Servers')}} library={()=>go('Servers')}/>}
     {page==='Servers'&&<ServersPage servers={servers} activeId={servers.find(s=>s.status==='Online')?.id} server={server} onSelect={selectServer} onToggleFavorite={toggleFavorite} onDelete={deleteServer} create={()=>setShowCreate(true)} tab={tab} setTab={changeTab} act={act} notify={notify} progress={progress} stats={stats} consoleText={consoleText} setConsoleText={setConsoleText} openRam={()=>setRamOpen(true)} setPage={go}/>}
     {page==='Modrinth'&&<><ServerContext servers={servers} selected={server?.id} onSelect={selectServer} onBack={()=>go('Servers')}/><ModrinthStudio server={server} notify={notify} act={act}/></>}
     {page==='Backup & Restore'&&<><ServerContext servers={servers} selected={server?.id} onSelect={selectServer} onBack={()=>go('Servers')}/><BackupsPage server={server} act={act} notify={notify}/></>}
-    {page==='Settings'&&<SettingsPage profile={profile} setProfile={v=>{setProfile(v);localStorage.setItem('yeek-user',v)}} reduceMotion={reduceMotion} setReduceMotion={setReduceMotion} update={update} onCheckUpdate={()=>void window.yeekAPI.checkForUpdate()} onDownloadUpdate={()=>void window.yeekAPI.downloadUpdate()} onInstallUpdate={installUpdate}/>}
+    {page==='Settings'&&<SettingsPage profile={profile} setProfile={v=>{setProfile(v);localStorage.setItem('yeek-user',v)}} reduceMotion={reduceMotion} setReduceMotion={setReduceMotion} betaUpdates={betaUpdates} onBetaUpdatesChange={updateBetaPreference} update={update} onCheckUpdate={()=>void window.yeekAPI.checkForUpdate()} onDownloadUpdate={()=>void window.yeekAPI.downloadUpdate()} onInstallUpdate={installUpdate}/>}
     {page==='About'&&<AboutPage version={appVersion}/>}
    </div>
   </main>
@@ -158,7 +164,7 @@ function PageHero({title,subtitle,icon}:{title:string;subtitle:ReactNode;icon?:R
  const Icon=title==='Servers'?Server:title==='Settings'?Settings:title.includes('Backup')?History:title==='Modrinth'?Compass:Info
  return <header className="workspace-heading"><div className="heading-icon">{icon||<Icon size={24}/>}</div><div><div className="section-kicker">LOCAL WORKSPACE</div><h1>{title}</h1><p>{subtitle}</p></div></header>
 }
-function HomePage({profile,servers,select,create,go,update,onCheckUpdate,onDownloadUpdate,onInstallUpdate}:{profile:string;servers:YeekServer[];select:(id:string)=>void;create:()=>void;go:(p:Page)=>void;update:UpdateState;onCheckUpdate:()=>void;onDownloadUpdate:()=>void;onInstallUpdate:()=>void}){
+function HomePage({profile,servers,select,create,go,update,betaUpdates,onCheckUpdate,onDownloadUpdate,onInstallUpdate}:{profile:string;servers:YeekServer[];select:(id:string)=>void;create:()=>void;go:(p:Page)=>void;update:UpdateState;betaUpdates:boolean;onCheckUpdate:()=>void;onDownloadUpdate:()=>void;onInstallUpdate:()=>void}){
  const running=servers.find(s=>s.status==='Online')
  const scene=useRef<HTMLDivElement>(null), frame=useRef(0)
  useEffect(()=>()=>cancelAnimationFrame(frame.current),[])
@@ -186,7 +192,7 @@ function HomePage({profile,servers,select,create,go,update,onCheckUpdate,onDownl
   </section>
   <div className="dashboard-section-heading"><div><div className="section-kicker">TOOLS</div><h2>Quick actions</h2></div></div>
   <div className="dashboard-actions">{actions.map(({title,description,kind,color,run})=><button key={title} onClick={run}><span className={'semantic-icon '+color}><StudioIcon kind={kind}/></span><b>{title}</b><small>{description}</small><ArrowRight className="action-arrow" size={16}/></button>)}</div>
-  <section className="panel dashboard-update"><div className="panel-heading"><h2><Bell/>Yeek updates</h2></div><UpdateCard update={update} onCheck={onCheckUpdate} onDownload={onDownloadUpdate} onInstall={onInstallUpdate}/></section>
+  <section className="panel dashboard-update"><div className="panel-heading"><h2><Bell/>Yeek updates</h2></div><UpdateCard update={update} betaUpdates={betaUpdates} onCheck={onCheckUpdate} onDownload={onDownloadUpdate} onInstall={onInstallUpdate}/></section>
  </div>
 }
 function InstancesPage({server,stats,open,library}:{server?:YeekServer;stats:Stats|null;open:(id:string)=>void;library:()=>void}){
@@ -370,21 +376,25 @@ function BackupsPage({server,act,notify}:{server?:YeekServer;act:any;notify:(s:s
   <section className="panel backup-history"><div className="panel-heading"><h2><History/>Backup history · {server.name}</h2><button className="button secondary" onClick={()=>void refresh()}><RefreshCw size={15}/>Refresh</button></div>{rows.length?rows.map(row=><div className="backup-row" key={row.id}><div className="backup-file-icon"><HardDrive size={22}/></div><div className="backup-row-copy"><b>{row.name}</b><small>{new Date(row.createdAt).toLocaleString()} · {fmtBytes(row.size)} · {row.automatic?'Automatic':'Manual'}</small></div><button className="button secondary" onClick={()=>{const name=prompt('Rename backup',row.name);if(name)void act('Renaming backup',async()=>{await window.yeekAPI.renameBackup(server.id,row.id,name);await refresh()})}}><Pencil size={14}/>Rename</button><button className="button secondary" onClick={()=>{if(confirm('Restore this backup to '+server.name+'? A safety backup is made first.'))void act('Restoring backup',async()=>{await window.yeekAPI.restoreBackup(server.id,row.id);await refresh();notify('Backup restored')})}}><RotateCcw size={14}/>Restore</button><button className="button danger" onClick={()=>{if(confirm('Delete this backup permanently?'))void act('Deleting backup',async()=>{await window.yeekAPI.deleteBackup(server.id,row.id);await refresh()})}}><Trash2 size={14}/>Delete</button></div>):<div className="empty-inline"><CloudUpload size={32}/><b>No backups for this server</b><small>Create a manual backup or set an automatic schedule.</small></div>}</section>
  </div>
 }
-function UpdateCard({update,onCheck,onDownload,onInstall}:{update:UpdateState;onCheck:()=>void;onDownload:()=>void;onInstall:()=>void}){
- const title=update.status==='checking'?'Checking for updates…':update.status==='available'?'Update available':update.status==='downloading'?'Downloading Yeek update':update.status==='downloaded'?'Update ready to install':update.status==='error'?'Update check failed':'Yeek is up to date'
- const detail=update.status==='checking'?'Looking for the latest release on GitHub.':update.status==='available'?'Version '+update.version+' is ready to download.':update.status==='downloading'?'Keep Yeek open while the installer downloads.':update.status==='downloaded'?'Restart Yeek to finish installing version '+update.version+'.':update.status==='error'?(update.error||'Could not reach the release server.'):'You have the latest available version ('+(update.version||update.currentVersion)+').'
- return <div className="update-content"><div className="update-row"><div className="update-image"><img src={yeekLogo} alt="Yeek"/></div><div className="update-copy"><span className={'tag '+(update.status==='available'||update.status==='downloaded'?'lime':'')}>{update.status==='checking'?'Checking':update.status==='available'?'New version':update.status==='downloading'?'Downloading':update.status==='downloaded'?'Ready':update.status==='error'?'Unavailable':'Up to date'}</span><b>{title}</b><small>{detail}</small>{update.notes&&update.status==='available'&&<small className="update-notes">{update.notes}</small>}</div></div>
+function UpdateCard({update,betaUpdates,onCheck,onDownload,onInstall}:{update:UpdateState;betaUpdates:boolean;onCheck:()=>void;onDownload:()=>void;onInstall:()=>void}){
+ const channel=betaUpdates?'Beta':'Stable'
+ const title=update.status==='not-available'&&update.message?'No stable release yet':update.status==='checking'?'Checking for updates…':update.status==='available'?channel+' update available':update.status==='downloading'?'Downloading Yeek update':update.status==='downloaded'?'Update ready to install':update.status==='error'?'Update check failed':'Yeek is up to date'
+ const detail=update.message||(update.status==='checking'?'Looking for '+channel.toLowerCase()+' releases on GitHub.':update.status==='available'?'Version '+update.version+' is ready to download.':update.status==='downloading'?'Keep Yeek open while the installer downloads.':update.status==='downloaded'?'Restart Yeek to finish installing version '+update.version+'.':update.status==='error'?(update.error||'Could not reach the release server.'):'You have the latest available version ('+(update.version||update.currentVersion)+').')
+ const channelClass=betaUpdates&&(update.status==='available'||update.status==='downloaded')?' beta-channel':''
+ return <div className="update-content"><div className="update-row"><div className="update-image"><img src={yeekLogo} alt="Yeek"/></div><div className="update-copy"><span className={'tag '+(update.status==='available'||update.status==='downloaded'?'lime':'')+channelClass}>{update.status==='checking'?'Checking':update.status==='available'?'New '+channel: update.status==='downloading'?'Downloading':update.status==='downloaded'?channel+' ready':update.status==='error'?'Unavailable':update.message?'Stable only':'Up to date'}</span><b>{title}</b><small>{detail}</small>{update.notes&&update.status==='available'&&<small className="update-notes">{update.notes}</small>}</div></div>
   {update.status==='downloading'&&<div className="update-progress"><div><span>Download progress</span><b>{Math.round(update.percent||0)}%</b></div><div className="progress-track"><i style={{width:(update.percent||0)+'%'}}/></div></div>}
   <div className="update-actions">{update.status==='available'&&<button className="button primary" onClick={onDownload}><Download size={15}/>Download update</button>}{update.status==='downloaded'&&<button className="button primary" onClick={onInstall}><RefreshCw size={15}/>Restart and install</button>}{update.status!=='downloading'&&update.status!=='downloaded'&&<button className="button secondary" disabled={update.status==='checking'} onClick={onCheck}><RefreshCw size={14}/>Check for updates</button>}</div>
  </div>
 }
-function SettingsPage({profile,setProfile,reduceMotion,setReduceMotion,update,onCheckUpdate,onDownloadUpdate,onInstallUpdate}:{profile:string;setProfile:(v:string)=>void;reduceMotion:boolean;setReduceMotion:(v:boolean)=>void;update:UpdateState;onCheckUpdate:()=>void;onDownloadUpdate:()=>void;onInstallUpdate:()=>void}){
+function SettingsPage({profile,setProfile,reduceMotion,setReduceMotion,betaUpdates,onBetaUpdatesChange,update,onCheckUpdate,onDownloadUpdate,onInstallUpdate}:{profile:string;setProfile:(v:string)=>void;reduceMotion:boolean;setReduceMotion:(v:boolean)=>void;betaUpdates:boolean;onBetaUpdatesChange:(enabled:boolean)=>void;update:UpdateState;onCheckUpdate:()=>void;onDownloadUpdate:()=>void;onInstallUpdate:()=>void}){
  const [name,setName]=useState(profile)
  const valid=/^[A-Za-z0-9_]{3,16}$/.test(name)
  return <div className="content settings-workspace"><PageHero title="Settings" subtitle="Manage your local profile and Yeek updates." icon={<Settings/>}/>
   <div className="settings-grid">
-   <section className="panel profile-settings"><div className="section-kicker">LOCAL ACCOUNT</div><h2><UserRound/>Profile</h2><div className="profile-settings-body"><div className="avatar-large"><img src={yeekLogo} alt=""/></div><div className="profile-edit"><label htmlFor="profile-name">Display name</label><input id="profile-name" value={name} maxLength={16} onChange={e=>setName(e.target.value)}/><small>3–16 letters, numbers or underscores.</small><button className="button primary" disabled={!valid||name===profile} onClick={()=>setProfile(name)}>Save profile</button></div></div></section>
-   <section className="panel latest-settings"><div className="section-kicker">RELEASE CHANNEL</div><h2><Bell/>Updates</h2><UpdateCard update={update} onCheck={onCheckUpdate} onDownload={onDownloadUpdate} onInstall={onInstallUpdate}/></section>
+   <section className="panel profile-settings"><div className="section-kicker">LOCAL PROFILE</div><h2><UserRound/>Profile</h2><div className="profile-settings-body"><div className="avatar-large"><img src={yeekLogo} alt=""/></div><div className="profile-edit"><label htmlFor="profile-name">Display name</label><input id="profile-name" value={name} maxLength={16} onChange={e=>setName(e.target.value)}/><small>3–16 letters, numbers or underscores.</small><button className="button primary" disabled={!valid||name===profile} onClick={()=>setProfile(name)}>Save profile</button></div></div></section>
+   <section className="panel latest-settings"><div className="section-kicker">UPDATE CHANNEL</div><h2><Bell/>Updates</h2><UpdateCard update={update} betaUpdates={betaUpdates} onCheck={onCheckUpdate} onDownload={onDownloadUpdate} onInstall={onInstallUpdate}/>
+    <div className="motion-setting update-channel-preference"><span><b>Beta updates <em className={'channel-state '+(betaUpdates?'is-beta':'')}>{betaUpdates?'ON':'OFF'}</em></b><small id="beta-updates-help">On checks for early, less-tested Beta builds. Off checks stable releases only.</small></span><button role="switch" aria-label="Beta updates" aria-describedby="beta-updates-help" aria-checked={betaUpdates} className={'switch '+(betaUpdates?'on':'')} disabled={update.status==='checking'||update.status==='downloading'||update.status==='downloaded'} onClick={()=>onBetaUpdatesChange(!betaUpdates)}><i/></button></div>
+   </section>
    <section className="panel general-settings"><div className="section-kicker">THIS DEVICE</div><h2><HardDrive/>Local workspace</h2><p>Server files, runtimes and backups are stored in Yeek's application data folder. Java and memory are configured per server.</p></section>
    <section className="panel appearance-settings"><div className="section-kicker">INTERFACE</div><h2><Palette/>Workspace appearance</h2><p>Colors identify actions, server states and tools throughout the workspace.</p><div className="semantic-swatches"><i/><i/><i/><i/><i/></div>
     <div className="motion-setting"><span><b>Reduce motion</b><small>Turn off decorative animation. System motion preferences are always respected.</small></span>

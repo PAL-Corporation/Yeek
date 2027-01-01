@@ -1,6 +1,6 @@
 import { contextBridge, ipcRenderer, webUtils } from 'electron'
 contextBridge.exposeInMainWorld('yeekAPI', {
- appVersion:()=>ipcRenderer.invoke('app:version'),updateState:()=>ipcRenderer.invoke('update:state'),checkForUpdate:()=>ipcRenderer.invoke('update:check'),downloadUpdate:()=>ipcRenderer.invoke('update:download'),installUpdate:()=>ipcRenderer.invoke('update:install'),
+ appVersion:()=>ipcRenderer.invoke('app:version'),updateState:()=>ipcRenderer.invoke('update:state'),setBetaUpdates:(enabled:boolean)=>ipcRenderer.invoke('update:set-beta',enabled),checkForUpdate:()=>ipcRenderer.invoke('update:check'),downloadUpdate:()=>ipcRenderer.invoke('update:download'),installUpdate:()=>ipcRenderer.invoke('update:install'),
  window:{minimize:()=>ipcRenderer.send('window:minimize'),toggleMaximize:()=>ipcRenderer.send('window:toggle-maximize'),close:()=>ipcRenderer.send('window:close')},
  listServers:()=>ipcRenderer.invoke('server:list'),versions:(sw:string)=>ipcRenderer.invoke('server:versions',sw),
  javaStatus:(sw:string,v:string)=>ipcRenderer.invoke('java:status',sw,v),installJava:(sw:string,v:string)=>ipcRenderer.invoke('java:install',sw,v),

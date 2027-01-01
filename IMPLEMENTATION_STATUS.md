@@ -8,6 +8,7 @@
 - Windows batch launch, Java selection, version catalogs, RAM values, file conflicts, configuration editing, backups and Modrinth installs have additional validation and regression coverage.
 - Electron renderer sandboxing, content security policy, sender checks and external link handling were tightened.
 - The Studio uses a consistent illustrated surface treatment, shows server startup, protects unsaved edits and adds search and pause controls to the console.
+- In-app updates check stable releases by default. The Settings switch explicitly opts into the Beta channel, and is saved locally on the device.
 
 ## Current verification
 
@@ -74,6 +75,7 @@ The app build and installer passed. The items above are implemented paths, but t
 ## Known limitations
 
 - Download and installation of an update have not been live-verified from an older installed app. The updater uses the public GitHub release feed without embedding a shared token; install the latest Setup manually if an update check fails.
+- Older preview installs cannot use the new channel switch until they install a build that contains it once; their existing updater remains on the legacy preview channel.
 - This release is unsigned; Windows may display an unknown-publisher notice.
 - Minecraft and Modrinth operations require network access. Upstream versions, artifacts, and availability can change.
 - Forge/NeoForge installers, automatic Java downloads, and real-world backup restoration still need a dedicated server test before relying on them for important worlds.

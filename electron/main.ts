@@ -2,13 +2,15 @@ import { app, BrowserWindow, dialog, ipcMain, screen, shell } from 'electron'
 import { join } from 'node:path'
 import { autoUpdater } from 'electron-updater'
 import { registerYeekService } from './yeek-service'
+import { configureUpdateChannel } from './update-channel'
 app.setAppUserModelId('dev.yeek.launcher')
 let mainWindow: BrowserWindow | null = null
 let service: Awaited<ReturnType<typeof registerYeekService>> | null = null
 let quitReady = false
 let quitting = false
-type UpdateState = { status: 'checking' | 'available' | 'not-available' | 'downloading' | 'downloaded' | 'error'; currentVersion: string; version?: string; percent?: number; error?: string; notes?: string }
+type UpdateState = { status: 'checking' | 'available' | 'not-available' | 'downloading' | 'downloaded' | 'error'; currentVersion: string; version?: string; percent?: number; error?: string; message?: string; notes?: string }
 let updateState: UpdateState = { status: 'checking', currentVersion: app.getVersion() }
+let betaUpdatesEnabled = false
 function setUpdateState(state: UpdateState) {
   updateState = state
   if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send('yeek:event', { type: 'update', update: state })
@@ -16,8 +18,7 @@ function setUpdateState(state: UpdateState) {
 function registerUpdater() {
   autoUpdater.autoDownload = false
   autoUpdater.autoInstallOnAppQuit = false
-  autoUpdater.allowPrerelease = app.getVersion().includes('-')
-  autoUpdater.allowDowngrade = false
+  configureUpdateChannel(autoUpdater, false)
   autoUpdater.on('checking-for-update', () => setUpdateState({ status: 'checking', currentVersion: app.getVersion() }))
   autoUpdater.on('update-available', info => setUpdateState({ status: 'available', currentVersion: app.getVersion(), version: info.version, notes: typeof info.releaseNotes === 'string' ? info.releaseNotes : undefined }))
   autoUpdater.on('update-not-available', info => setUpdateState({ status: 'not-available', currentVersion: app.getVersion(), version: info.version }))
@@ -26,6 +27,11 @@ function registerUpdater() {
   autoUpdater.on('error', error => setUpdateState({ status: 'error', currentVersion: app.getVersion(), version: updateState.version, error: error.message || String(error) }))
   ipcMain.handle('app:version', () => app.getVersion())
   ipcMain.handle('update:state', () => updateState)
+  ipcMain.handle('update:set-beta', (_event, enabled: boolean) => {
+    betaUpdatesEnabled = Boolean(enabled)
+    configureUpdateChannel(autoUpdater, betaUpdatesEnabled)
+    return betaUpdatesEnabled
+  })
   ipcMain.handle('update:check', async () => {
     if (!app.isPackaged || process.platform !== 'win32') {
       setUpdateState({ status: 'not-available', currentVersion: app.getVersion() })
@@ -33,7 +39,12 @@ function registerUpdater() {
     }
     setUpdateState({ status: 'checking', currentVersion: app.getVersion() })
     try { await autoUpdater.checkForUpdates() }
-    catch (error) { setUpdateState({ status: 'error', currentVersion: app.getVersion(), error: error instanceof Error ? error.message : String(error) }) }
+    catch (error) {
+      const message = error instanceof Error ? error.message : String(error)
+      if (!betaUpdatesEnabled && /ERR_UPDATER_LATEST_VERSION_NOT_FOUND|Unable to find latest version on GitHub/.test(message)) {
+        setUpdateState({ status: 'not-available', currentVersion: app.getVersion(), message: 'No stable release is published yet. Enable Beta updates to try an early build.' })
+      } else setUpdateState({ status: 'error', currentVersion: app.getVersion(), error: message })
+    }
     return updateState
   })
   ipcMain.handle('update:download', async () => {

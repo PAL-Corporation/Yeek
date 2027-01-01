@@ -25,6 +25,7 @@ app.whenReady().then(async () => {
   ipcMain.removeHandler('server:versions')
   ipcMain.handle('server:versions', () => ['1.21.1','1.20.4'])
   let javaReady = true
+  let betaUpdates = false
   ipcMain.removeHandler('java:status')
   ipcMain.handle('java:status', () => ({ major: 21, ready: javaReady, managed: false, canInstall: true }))
   ipcMain.removeHandler('java:install')
@@ -40,6 +41,7 @@ app.whenReady().then(async () => {
   ipcMain.handle('modrinth:versions',()=>[{id:'version1',version_number:'1.0',loaders:['fabric'],game_versions:['1.21.1']}])
   ipcMain.handle('app:version', () => 'test')
   ipcMain.handle('update:state', () => ({ status: 'not-available', currentVersion: 'test' }))
+  ipcMain.handle('update:set-beta', (_event, enabled: boolean) => { betaUpdates = Boolean(enabled); return betaUpdates })
   ipcMain.handle('update:check', () => ({ status: 'not-available', currentVersion: 'test' }))
   const win = new BrowserWindow({ show: false, width: 1672, height: 941, useContentSize: true,
     webPreferences: { preload: join(root, 'out/preload/preload.js'), contextIsolation: true, nodeIntegration: false, sandbox: true, backgroundThrottling: false } })
@@ -61,6 +63,11 @@ app.whenReady().then(async () => {
       await wait()
       const metrics = await run(`(() => { const p = document.querySelector('.page-scroll'); return p && { width: p.clientWidth, content: p.scrollWidth } })()`)
       assert.ok(metrics && metrics.content <= metrics.width + 1, `${page} overflows at ${width}x${height}: ${JSON.stringify(metrics)}`)
+      if(page==='Settings'){
+        const control=await run(`(()=>{const s=document.querySelector('[aria-label="Beta updates"]');if(!s)return null;const r=s.getBoundingClientRect();return {right:r.right,checked:s.getAttribute('aria-checked')}})()`)
+        assert.ok(control&&control.right<=width+1,`Beta update control stays inside the ${width}px window`)
+        assert.equal(control.checked,'false','Stable-only channel remains selected at every window size')
+      }
     }
     if(width===1672){
       await run(`document.querySelector('[aria-label="Instances"]').click()`)
@@ -76,6 +83,18 @@ app.whenReady().then(async () => {
       assert.ok(await run(`Boolean(document.querySelector('.welcome-art')&&document.querySelector('.mascot-hit'))`),'Reference artwork and mascot interaction render')
       await run(`document.querySelector('[aria-label="Settings"]').click()`)
       await wait()
+      assert.equal(await run(`document.querySelector('[aria-label="Beta updates"]')?.getAttribute('aria-checked')`),'false','Stable updates are the default')
+      assert.equal(await run(`document.querySelector('.channel-state')?.textContent`),'OFF','The selected stable channel is visibly identified')
+      await run(`document.querySelector('[aria-label="Beta updates"]').click()`)
+      await wait()
+      assert.equal(await run(`document.querySelector('[aria-label="Beta updates"]')?.getAttribute('aria-checked')`),'true','Beta opt-in updates the switch')
+      assert.equal(await run(`document.querySelector('.channel-state')?.textContent`),'ON','Beta opt-in is visibly identified')
+      assert.equal(betaUpdates,true,'Beta preference reaches the Electron main process')
+      await run(`document.querySelector('[aria-label="Beta updates"]').click()`)
+      await wait()
+      assert.equal(await run(`document.querySelector('[aria-label="Beta updates"]')?.getAttribute('aria-checked')`),'false','Beta opt-in can be switched off')
+      assert.equal(betaUpdates,false,'Stable-only selection reaches the Electron main process')
+      assert.equal(await run(`localStorage.getItem('yeek-beta-updates')`),'false','Stable-only preference persists locally')
       await run(`document.querySelector('[aria-label="Reduce motion"]').click()`)
       await wait()
       assert.equal(await run(`document.documentElement.dataset.motion`),'reduced')
