@@ -80,7 +80,7 @@
     "publish": [
       {
         "provider": "github",
-        "owner": "yeekdev",
+        "owner": "PAL-Corporation",
         "repo": "Yeek"
       }
     ]
