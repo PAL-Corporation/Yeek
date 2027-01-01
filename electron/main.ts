@@ -1,4 +1,4 @@
-import { app, BrowserWindow, dialog, ipcMain, screen } from 'electron'
+import { app, BrowserWindow, dialog, ipcMain, screen, shell } from 'electron'
 import { join } from 'node:path'
 import { autoUpdater } from 'electron-updater'
 import { registerYeekService } from './yeek-service'
@@ -16,7 +16,7 @@ function setUpdateState(state: UpdateState) {
 function registerUpdater() {
   autoUpdater.autoDownload = false
   autoUpdater.autoInstallOnAppQuit = false
-  autoUpdater.allowPrerelease = true
+  autoUpdater.allowPrerelease = app.getVersion().includes('-')
   autoUpdater.allowDowngrade = false
   autoUpdater.on('checking-for-update', () => setUpdateState({ status: 'checking', currentVersion: app.getVersion() }))
   autoUpdater.on('update-available', info => setUpdateState({ status: 'available', currentVersion: app.getVersion(), version: info.version, notes: typeof info.releaseNotes === 'string' ? info.releaseNotes : undefined }))
@@ -55,7 +55,17 @@ function createWindow() {
     minWidth: Math.min(560, screenWidth), minHeight: Math.min(480, screenHeight),
     frame: false, backgroundColor: '#08090b', show: false, title: 'Yeek',
     icon: app.isPackaged ? join(process.resourcesPath, 'icon.ico') : join(app.getAppPath(), 'build', 'icon.ico'),
-    webPreferences: { preload: join(__dirname, '../preload/preload.js'), contextIsolation: true, nodeIntegration: false, sandbox: false }
+    webPreferences: { preload: join(__dirname, '../preload/preload.js'), contextIsolation: true, nodeIntegration: false, sandbox: true }
+  })
+  mainWindow.webContents.setWindowOpenHandler(({url})=>{
+    try{const u=new URL(url);if(u.protocol==='https:'&&['minecraft.net','www.minecraft.net','modrinth.com','github.com'].includes(u.hostname))void shell.openExternal(u.toString())}catch{}
+    return {action:'deny'}
+  })
+  mainWindow.webContents.on('will-navigate',event=>event.preventDefault())
+  mainWindow.webContents.on('will-prevent-unload',event=>{
+    if(!mainWindow)return
+    const choice=dialog.showMessageBoxSync(mainWindow,{type:'warning',buttons:['Keep editing','Discard and close'],defaultId:0,cancelId:0,message:'Discard unsaved changes?',detail:'Your configuration changes have not been saved.'})
+    if(choice===1)event.preventDefault()
   })
   mainWindow.once('ready-to-show', () => mainWindow?.show())
   mainWindow.on('closed', () => { mainWindow = null })
@@ -71,9 +81,10 @@ if (instanceLock) app.whenReady().then(async () => {
   ipcMain.on('window:toggle-maximize', () => { if (!mainWindow) return; mainWindow.isMaximized() ? mainWindow.unmaximize() : mainWindow.maximize() })
   ipcMain.on('window:close', () => mainWindow?.close())
   service = await registerYeekService(() => mainWindow)
+  if(service.recoveryNotice)dialog.showMessageBoxSync({type:'warning',title:'Server library recovered',message:service.recoveryNotice})
   createWindow()
   app.on('activate', () => { if (BrowserWindow.getAllWindows().length === 0) createWindow() })
-}).catch(error => { console.error('[Yeek] Startup failed', error); app.quit() })
+}).catch(error => { console.error('[Yeek] Startup failed', error); dialog.showErrorBox('Yeek could not open the workspace',String(error)); app.quit() })
 app.on('window-all-closed', () => { if (process.platform !== 'darwin') app.quit() })
 app.on('before-quit', event => {
   if (quitReady || !service) return

@@ -5,6 +5,7 @@ import { join } from 'node:path'
 import assert from 'node:assert/strict'
 import { registerYeekService } from '../electron/yeek-service'
 import { requiredJava, parseJavaMajor } from '../electron/java-policy'
+import { testSafety } from './safety.integration'
 
 app.setPath('userData', process.env.YEEK_TEST_DATA!)
 app.whenReady().then(async () => {
@@ -34,6 +35,13 @@ app.whenReady().then(async () => {
     assert.ok(status.ready && status.managed)
     console.log('Managed Java 17 download, checksum, extraction and detection passed.')
   }
+  if(process.env.YEEK_TEST_JAVA16==='1'){
+    const findJava=service.findJava.bind(service)
+    service.findJava=async()=>null
+    try{const executable=await service.ensureJava(16,'runtime');assert.equal(await service.inspectJava(executable),16)}
+    finally{service.findJava=findJava}
+    console.log('Managed Java 16 fallback download, checksum and detection passed.')
+  }
   const ids = Array.from({ length: 12 }, () => randomUUID())
   for (const id of ids) {
     const dir = service.dir(id)
@@ -41,6 +49,7 @@ app.whenReady().then(async () => {
     await fs.copyFile(process.env.YEEK_TEST_JAR!, join(dir, 'server.jar'))
     service.servers.push({ id, name: id, software: 'Vanilla', minecraftVersion: '1.20.4', initialMemory: 1, maxMemory: 1, eulaAccepted: true, installed: true, favorite: false, backupHours: 0, createdAt: new Date().toISOString() })
   }
+  const ensureJava=service.ensureJava.bind(service)
   service.ensureJava = async () => 'java'
   const starts = await Promise.allSettled(ids.map(id => service.start(id)))
   assert.equal(starts.filter(x => x.status === 'fulfilled').length, 1, 'only one concurrent start succeeds')
@@ -87,13 +96,21 @@ app.whenReady().then(async () => {
     }
   }
   if (process.env.YEEK_TEST_MINECRAFT === '1') {
+    service.ensureJava=ensureJava
     for (const software of ['Vanilla','Paper','Fabric','Forge','NeoForge']) {
+      let timer:NodeJS.Timeout|undefined,last=Date.now(),maxGap=0
+      if(software==='Forge')timer=setInterval(()=>{const now=Date.now();maxGap=Math.max(maxGap,now-last);last=now},100)
       const created = await service.create({ name: 'Integration ' + software, software, minecraftVersion: '1.21.1', initialMemory: 1, maxMemory: 1, eulaAccepted: false })
+      if(timer)clearInterval(timer)
+      if(software==='Forge')assert.ok(maxGap<1000,'Forge installer must keep the Windows UI responsive. Largest timer gap '+maxGap+'ms.')
       assert.ok(created.installed, software + ' did not install')
       await assert.rejects(() => service.start(created.id), /EULA/)
       console.log('Official ' + software + ' installation and EULA guard passed.')
     }
   }
+  // The fixture was compiled with the JDK on PATH, independently of server runtimes.
+  service.ensureJava=async()=> 'java'
+  await testSafety(service,process.env.YEEK_TEST_JAR!)
   await service.shutdown()
   await assert.rejects(() => service.start(ids[0]))
   console.log('Yeek service integration checks passed (12 concurrent starts, stop, kill, files, backup and restore).')

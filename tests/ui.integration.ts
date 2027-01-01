@@ -18,6 +18,7 @@ app.whenReady().then(async () => {
   for (const server of servers) {
     await fs.mkdir(join(serverRoot, server.id), { recursive: true })
     await fs.writeFile(join(serverRoot, server.id, 'server.properties'), 'online-mode=true\ndifficulty=normal\nmax-players=20\n')
+    await fs.writeFile(join(serverRoot,server.id,'config.yml'),'name: '+server.name+'\n')
   }
   await fs.writeFile(join(serverRoot, 'index.json'), JSON.stringify(servers))
   await registerYeekService(() => win)
@@ -41,7 +42,7 @@ app.whenReady().then(async () => {
   ipcMain.handle('update:state', () => ({ status: 'not-available', currentVersion: 'test' }))
   ipcMain.handle('update:check', () => ({ status: 'not-available', currentVersion: 'test' }))
   const win = new BrowserWindow({ show: false, width: 1672, height: 941, useContentSize: true,
-    webPreferences: { preload: join(root, 'out/preload/preload.js'), contextIsolation: true, nodeIntegration: false, sandbox: false, backgroundThrottling: false } })
+    webPreferences: { preload: join(root, 'out/preload/preload.js'), contextIsolation: true, nodeIntegration: false, sandbox: true, backgroundThrottling: false } })
   await win.loadFile(join(root, 'out/renderer/index.html'))
   if (process.env.YEEK_TEST_SCREENSHOT) {
     await win.webContents.insertCSS('*, *::before, *::after { animation-duration: .01ms !important; transition-duration: 0ms !important; }')
@@ -140,6 +141,20 @@ app.whenReady().then(async () => {
     await run(`document.querySelector('[aria-label="Close server wizard"]').click()`)
     await wait()
   }
+  win.setContentSize(1280,720)
+  await run(`document.querySelector('[aria-label="Servers"]').click()`);await wait()
+  await run(`document.querySelector('[aria-label="Open Survival"]').click()`);await wait()
+  await run(`[...document.querySelectorAll('.server-tabbar button')].find(b=>b.textContent==='Files').click()`);await wait()
+  await run(`[...document.querySelectorAll('.file-name')].find(b=>b.textContent.includes('config.yml')).click()`);await wait()
+  await run(`[...document.querySelectorAll('button')].find(b=>b.textContent.includes('Edit configuration')).click()`);await wait()
+  await run(`(()=>{const t=document.querySelector('.editor-wrap textarea');Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype,'value').set.call(t,'name: Edited\\n');t.dispatchEvent(new Event('input',{bubbles:true}));window.confirm=()=>false})()`);await wait()
+  await run(`document.querySelector('[aria-label="Open Creative"]').click()`);await wait()
+  assert.ok(await run(`Boolean(document.querySelector('.config-editor'))`),'Cancel preserves dirty editor')
+  await run(`document.querySelector('[aria-label="Settings"]').click()`);await wait()
+  assert.ok(await run(`Boolean(document.querySelector('.config-editor'))`),'Navigation guards dirty editor')
+  await run(`window.confirm=()=>true;document.querySelector('[aria-label="Open Creative"]').click()`);await wait()
+  assert.equal(await fs.readFile(join(serverRoot,servers[1].id,'config.yml'),'utf8'),'name: Creative\n','Switching must not overwrite another server')
+  console.log('Dirty editor and cross-server navigation checks passed.')
   if (process.env.YEEK_TEST_SCREENSHOT) {
     win.setContentSize(1672, 941)
     await run(`document.querySelector('[aria-label="Home"]').click()`)

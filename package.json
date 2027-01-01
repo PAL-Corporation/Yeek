@@ -1,6 +1,6 @@
 {
   "name": "yeek",
-  "version": "0.1.1",
+  "version": "0.1.2",
   "private": true,
   "description": "Yeek - local Minecraft server manager and launcher",
   "main": "out/main/main.js",
@@ -62,7 +62,10 @@
       ]
     },
     "extraResources": [
-      { "from": "build/icon.ico", "to": "icon.ico" }
+      {
+        "from": "build/icon.ico",
+        "to": "icon.ico"
+      }
     ],
     "nsis": {
       "oneClick": false,

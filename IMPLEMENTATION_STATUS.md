@@ -1,4 +1,20 @@
-﻿# Implementation and verification status
+# Implementation and verification status
+
+## Current Beta changes
+
+- Routine `main` builds are labeled Beta and use increasing `0.1.2-beta.<run>` versions. Stable release publishing is behind a manual workflow option and requires an explicit version. Git tags no longer publish releases automatically.
+- Server metadata writes are serialized and preserve a previous index copy. Yeek attempts recovery from a damaged index and preserves the damaged file for inspection.
+- Restore and server deletion keep rollback data until their replacement metadata is saved. Backup file operations derive paths from the server and backup IDs.
+- Windows batch launch, Java selection, version catalogs, RAM values, file conflicts, configuration editing, backups and Modrinth installs have additional validation and regression coverage.
+- Electron renderer sandboxing, content security policy, sender checks and external link handling were tightened.
+- The Studio uses a consistent illustrated surface treatment, shows server startup, protects unsaved edits and adds search and pause controls to the console.
+
+## Current verification
+
+- Build, TypeScript, asset checks, continuation encryption tests, Beta numbering tests, server recovery tests and Windows lifecycle and UI regression tests passed.
+- Official 1.21.1 installers for all five server software families completed without accepting the EULA. Modrinth search, plugin and mod installation and removal passed.
+- Managed Java 17 and Java 16 downloads, checksums, extraction and runtime checks passed. Java 16 used the verified Azul fallback after Temurin had no package.
+- Minecraft gameplay, world-save acknowledgements from real supported servers, and update recovery from an installed older app still need end-to-end testing. The live backup acknowledgement test uses a controlled Java fixture; no Minecraft EULA was accepted.
 
 ## Included in this release
 

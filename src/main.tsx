@@ -8,4 +8,5 @@ import './workspace.css'
 import './polish.css'
 import './studio.css'
 import './renewal.css'
+import './studio-refinement.css'
 ReactDOM.createRoot(document.getElementById('root')!).render(<React.StrictMode><App /></React.StrictMode>)

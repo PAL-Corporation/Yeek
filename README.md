@@ -1,4 +1,4 @@
-﻿# Yeek for Windows
+# Yeek for Windows
 
 Yeek is a local desktop app for managing Minecraft servers. The Windows installer is in `release/` when included in a release ZIP.
 
@@ -18,7 +18,7 @@ The installer is currently unsigned. Windows may show an unknown-publisher notic
 
 `BUILD.bat` checks for Node.js 22.12+ and npm, tries winget when needed, then falls back to a per-user portable Node.js 22 LTS download. It installs project and development dependencies, runs TypeScript checks, builds Yeek, packages the x64 installer, and checks the resulting files. Internet access is needed when a runtime or package is missing.
 
-Every push to `main` creates a versioned preview GitHub Release with the direct `Yeek-Setup-<version>.exe` download and update metadata. The Latest Updates section checks releases, shows download progress, and offers to install a downloaded update. The repository is public, so release downloads and update checks do not require GitHub sign-in. The update check, download, and install flow still needs an end-to-end test from an installed older version. Version tags and the manual publish option create stable GitHub Releases with the installer attached directly; the source repository retains `BUILD.bat` for rebuilding. The Actions run also keeps a 30-day installer artifact for troubleshooting. See the [Yeek releases](https://github.com/yeekdev/Yeek/releases).
+Every push to `main` creates a GitHub **Beta** build with a version such as `0.1.2-beta.13`, a directly downloadable Setup installer and updater metadata. Stable releases only publish when an owner manually starts the workflow, selects the stable release option and provides its version. Release tags do not trigger automatic publishing. The Latest Updates section checks the GitHub feed, shows download progress and offers to install a downloaded update. Update recovery from an older installed build still needs an end-to-end test. GitHub Actions also keeps a 30-day installer artifact. See the [Yeek builds and releases](https://github.com/yeekdev/Yeek/releases).
 
 See [BUILD_INSTRUCTIONS.md](BUILD_INSTRUCTIONS.md) and [IMPLEMENTATION_STATUS.md](IMPLEMENTATION_STATUS.md) for details and test limits.
 

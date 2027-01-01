@@ -16,7 +16,14 @@ export default defineConfig({
     // src/renderer/index.html, while this project keeps its renderer in src/.
     root: resolve('src'),
     resolve: { alias: { '@': resolve('src') } },
-    plugins: [react()],
+    plugins: [react(), {
+      name: 'yeek-production-csp',
+      transformIndexHtml(html, context) {
+        if(context.server)return html
+        const policy="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: https://cdn.modrinth.com https://cdn-raw.modrinth.com; font-src 'self' data:; connect-src 'self'; object-src 'none'; base-uri 'none'; frame-src 'none'"
+        return html.replace('<head>', '<head><meta http-equiv="Content-Security-Policy" content="'+policy+'">')
+      }
+    }],
     build: {
       rollupOptions: {
         input: resolve('src/index.html')

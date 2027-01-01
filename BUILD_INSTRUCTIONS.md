@@ -1,4 +1,4 @@
-﻿# Windows build and install guide
+# Windows build and install guide
 
 ## Install Yeek
 
@@ -41,8 +41,8 @@ npm run package:win
 - Build checks: `verify-build.cjs` and `verify-installer.cjs`
 - Yeek server data, configuration, console logs, Java runtimes, and backups: Electron's per-user application data directory
 
-## Download the current GitHub preview
+## Download the current GitHub Beta
 
-The [Yeek releases](https://github.com/yeekdev/Yeek/releases) provide each `Yeek-Setup-<version>.exe` installer directly. The repository is public, so release downloads do not require GitHub sign-in. GitHub Actions also keeps a 30-day artifact for each successful main build.
+The [Yeek builds](https://github.com/yeekdev/Yeek/releases) provide each `Yeek-Setup-<version>.exe` installer directly. The repository is public, so downloads do not require GitHub sign-in. GitHub Actions also keeps a 30-day artifact for each successful Beta build. Stable releases require an explicitly requested version and a manual workflow run.
 
 For tested and untested items, see [IMPLEMENTATION_STATUS.md](IMPLEMENTATION_STATUS.md).

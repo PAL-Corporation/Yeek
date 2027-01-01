@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { ArrowLeft, ArrowRight, Box, Check, CircleAlert, Cpu, Download, Layers3, LoaderCircle, MemoryStick, Package, RefreshCw, Server, ShieldCheck, Sparkles, X, Zap } from 'lucide-react'
 import type { Sw, YeekServer } from './App'
 import { SoftwareGlyph, SoftwareModel } from './SoftwareModel'
+import { useModalFocus } from './useModalFocus'
 
 const editions: { id: Sw; description: string; detail: string; icon: typeof Box; color: string }[] = [
   { id: 'Paper', description: 'Optimized multiplayer', detail: 'Bukkit and Paper plugins', icon: Zap, color: '#78b7ff' },
@@ -36,6 +37,8 @@ export function CreateServerDialog({ close, act, onCreated }: {
   const [javaProgress, setJavaProgress] = useState<{message:string;percent:number|null}|null>(null)
   const [javaRetry, setJavaRetry] = useState(0)
   const heading = useRef<HTMLHeadingElement>(null)
+  const dialog = useRef<HTMLElement>(null)
+  useModalFocus(dialog)
   const selected = editions.find(e => e.id === software)!
   const nameValid = name.trim().length >= 2
   const memoryValid = Number.isInteger(initial) && Number.isInteger(maximum) && initial >= 1 && maximum >= initial && maximum <= 64
@@ -87,7 +90,7 @@ export function CreateServerDialog({ close, act, onCreated }: {
   }
 
   return <div className="modal-backdrop wizard-backdrop">
-    <section className="server-wizard" role="dialog" aria-modal="true" aria-labelledby="wizard-title" style={{ '--block-color': selected.color } as React.CSSProperties}>
+    <section ref={dialog} className="server-wizard" role="dialog" aria-modal="true" aria-labelledby="wizard-title" tabIndex={-1} style={{ '--block-color': selected.color } as React.CSSProperties}>
       <aside className="wizard-rail">
         <div className="wizard-mark"><Server size={19}/> Server studio</div>
         <SoftwareModel software={software} color={selected.color}/>

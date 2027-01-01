@@ -1,17 +1,21 @@
-﻿name: Yeek Windows build
+name: Yeek Beta build
+run-name: Yeek ${{ inputs.publish_release && format('Stable release {0}', inputs.release_version) || 'Beta build' }} · ${{ github.ref_name }}
 on:
   push:
     branches: [main]
-    tags: ["v*"]
   pull_request:
     branches: [main]
   workflow_dispatch:
     inputs:
       publish_release:
-        description: Publish a versioned Windows setup installer as a GitHub Release
+        description: Publish an explicitly approved stable release from main
         required: true
         type: boolean
         default: false
+      release_version:
+        description: Stable version to publish, such as 0.1.2
+        required: false
+        type: string
 permissions:
   contents: write
 jobs:
@@ -34,13 +38,20 @@ jobs:
           java-version: '21'
       - name: Install locked dependencies
         run: npm ci
-      - name: Set monotonic preview version
-        if: github.ref == 'refs/heads/main'
-        run: node scripts/set-preview-version.cjs
+      - name: Set monotonic Beta version
+        if: github.event_name != 'pull_request' && !inputs.publish_release
+        run: node scripts/set-beta-version.cjs
+      - name: Set explicitly requested stable version
+        if: inputs.publish_release
+        env:
+          YEEK_RELEASE_VERSION: ${{ inputs.release_version }}
+        run: node scripts/set-release-version.cjs
       - name: Check types
         run: npm run typecheck
       - name: Test continuation encryption
         run: node tests/continuation.test.cjs
+      - name: Test Beta and stable naming
+        run: node tests/versioning.test.cjs
       - name: Build Windows installer
         run: npm run package:win
       - name: Test server lifecycle and responsive UI
@@ -48,7 +59,7 @@ jobs:
       - name: Upload installer for testing
         uses: actions/upload-artifact@v4
         with:
-          name: Yeek-Windows-Setup-${{ github.sha }}
+          name: Yeek-${{ inputs.publish_release && 'Stable' || 'Beta' }}-Setup-${{ github.sha }}
           path: |
             release/Yeek-Setup-*.exe
             release/*.yml
@@ -56,14 +67,14 @@ jobs:
           if-no-files-found: error
           retention-days: 30
       - name: Publish direct setup download
-        if: github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v') || inputs.publish_release
+        if: github.ref == 'refs/heads/main' || inputs.publish_release
         uses: actions/github-script@v7
         with:
           script: |
             const fs = require('fs')
             const version = require('./package.json').version
-            const isPreview = context.eventName === 'push' && context.ref === 'refs/heads/main'
-            const tag = isPreview ? `v${version}` : context.ref.startsWith('refs/tags/v') ? context.ref.slice('refs/tags/'.length) : `v${version}`
+            const isBeta = version.includes('-beta.')
+            const tag = `v${version}`
             const installerName = `Yeek-Setup-${version}.exe`
             const owner = context.repo.owner
             const repo = context.repo.repo
@@ -75,16 +86,20 @@ jobs:
                 repo,
                 tag_name: tag,
                 target_commitish: context.sha,
-                name: isPreview ? `Yeek Preview ${version}` : `Yeek ${tag}`,
-                body: `${isPreview ? 'Preview' : 'Stable'} Windows installer built from commit ${context.sha}.`,
+                name: isBeta ? `Yeek Beta ${version}` : `Yeek ${tag}`,
+                body: `${isBeta ? 'Beta build' : 'Stable release'} built from commit ${context.sha}.`,
                 draft: false,
-                prerelease: isPreview || tag.includes('-')
+                prerelease: isBeta
               })
               release = data
             }
-            const assets = fs.readdirSync('release').filter(name => name === installerName || name === `${installerName}.blockmap` || name === 'latest.yml' || name === 'preview.yml')
+            const assets = fs.readdirSync('release').filter(name => name === installerName || name === `${installerName}.blockmap` || name === 'latest.yml' || name === 'beta.yml')
             if (!assets.includes(installerName)) throw new Error(`Missing Windows installer ${installerName}`)
-            for (const oldAsset of release.assets.filter(item => /^Yeek(?:[ .-])Setup(?:[ .-]).*\.exe(?:\.blockmap)?$/.test(item.name) || item.name === 'latest.yml' || item.name === 'preview.yml')) {
+            if (isBeta && assets.includes('beta.yml')) {
+              fs.copyFileSync('release/beta.yml', 'release/preview.yml')
+              assets.push('preview.yml')
+            }
+            for (const oldAsset of release.assets.filter(item => /^Yeek(?:[ .-])Setup(?:[ .-]).*\.exe(?:\.blockmap)?$/.test(item.name) || item.name === 'latest.yml' || item.name === 'beta.yml' || item.name === 'preview.yml')) {
               await github.rest.repos.deleteReleaseAsset({ owner, repo, asset_id: oldAsset.id })
             }
             for (const assetName of assets) {
@@ -113,7 +128,7 @@ jobs:
           path: ${{ runner.temp }}/yeek-continuation.json
           retention-days: 30
       - name: Publish encrypted continuation to GitHub
-        if: always() && steps.continuation_report.outcome == 'success' && github.event_name != 'pull_request' && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v'))
+        if: always() && steps.continuation_report.outcome == 'success' && github.event_name != 'pull_request' && (github.ref == 'refs/heads/main' || github.event_name == 'workflow_dispatch')
         uses: actions/github-script@v7
         with:
           script: |
