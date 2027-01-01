@@ -56,10 +56,14 @@ function App(){
  const knownStatuses=useRef<Map<string,string>|null>(null)
  const record=(message:string)=>{const item={id:++activityId.current,message,time:Date.now(),read:false};setActivity(v=>[item,...v].slice(0,30))}
  const notify=(message:string)=>{setNotice(message);record(message);window.clearTimeout(noticeTimer.current);noticeTimer.current=window.setTimeout(()=>setNotice(''),3500)}
+ const checkForUpdates=async()=>{
+  try{const next=await window.yeekAPI.checkForUpdate();if(next)setUpdate(next as UpdateState)}
+  catch(e){setUpdate({status:'error',currentVersion:appVersion,error:e instanceof Error?e.message:String(e)})}
+ }
  const updateBetaPreference=(enabled:boolean)=>{
   localStorage.setItem('yeek-beta-updates',String(enabled));setBetaUpdates(enabled)
   setUpdate(current=>({status:'checking',currentVersion:current.currentVersion}))
-  void window.yeekAPI.setBetaUpdates(enabled).then(()=>window.yeekAPI.checkForUpdate()).catch((e:any)=>setUpdate({status:'error',currentVersion:appVersion,error:e instanceof Error?e.message:String(e)}))
+  void window.yeekAPI.setBetaUpdates(enabled).then(checkForUpdates).catch((e:any)=>setUpdate({status:'error',currentVersion:appVersion,error:e instanceof Error?e.message:String(e)}))
  }
  useEffect(()=>()=>window.clearTimeout(noticeTimer.current),[])
  useEffect(()=>{const close=(e:KeyboardEvent)=>{if(e.key==='Escape')setPopover(null)};window.addEventListener('keydown',close);return()=>window.removeEventListener('keydown',close)},[])
@@ -74,7 +78,7 @@ function App(){
    if(e.type==='update'&&e.update){const next=e.update as UpdateState;setUpdate(next);if(next.status==='available'&&next.version&&notifiedUpdate.current!==next.version){notifiedUpdate.current=next.version;notify('Yeek '+next.version+' is available to install')}}
    if(e.type==='error')notify(e.message||'Something went wrong')
  })},[])
- useEffect(()=>{let live=true;void window.yeekAPI.appVersion().then((v:string)=>{if(live)setAppVersion(v)});void window.yeekAPI.updateState().then((v:UpdateState)=>{if(live)setUpdate(v)});void window.yeekAPI.setBetaUpdates(betaUpdates).then(()=>window.yeekAPI.checkForUpdate()).catch((e:any)=>{if(live)setUpdate({status:'error',currentVersion:appVersion,error:e instanceof Error?e.message:String(e)})});return()=>{live=false}},[])
+ useEffect(()=>{let live=true;void window.yeekAPI.appVersion().then((v:string)=>{if(live)setAppVersion(v)});void window.yeekAPI.updateState().then((v:UpdateState)=>{if(live)setUpdate(v)});void window.yeekAPI.setBetaUpdates(betaUpdates).then(checkForUpdates).catch((e:any)=>{if(live)setUpdate({status:'error',currentVersion:appVersion,error:e instanceof Error?e.message:String(e)})});return()=>{live=false}},[])
  useEffect(()=>{if(server){let live=true;const id=server.id;void window.yeekAPI.startStats(id);setConsoleText('');setStats(null)
   void window.yeekAPI.readConsole(id).then((history:string)=>{if(live&&selectedRef.current===id)setConsoleText(current=>(history+current).slice(-60000))}).catch(()=>{})
   return()=>{live=false}
@@ -125,12 +129,12 @@ function App(){
     </div>
    </header>
    <div className="page-scroll" ref={scrollArea}>
-    {page==='Home'&&<HomePage profile={profile} servers={servers} select={id=>{setSelectedId(id);setTab('Overview');go('Servers')}} create={()=>setShowCreate(true)} go={go} update={update} betaUpdates={betaUpdates} onCheckUpdate={()=>void window.yeekAPI.checkForUpdate()} onDownloadUpdate={()=>void window.yeekAPI.downloadUpdate()} onInstallUpdate={installUpdate}/>}
+    {page==='Home'&&<HomePage profile={profile} servers={servers} select={id=>{setSelectedId(id);setTab('Overview');go('Servers')}} create={()=>setShowCreate(true)} go={go} update={update} betaUpdates={betaUpdates} onCheckUpdate={()=>void checkForUpdates()} onDownloadUpdate={()=>void window.yeekAPI.downloadUpdate()} onInstallUpdate={installUpdate}/>}
     {page==='Instances'&&<InstancesPage server={servers.find(s=>s.status==='Online')} stats={stats} open={id=>{setSelectedId(id);setTab('Overview');go('Servers')}} library={()=>go('Servers')}/>}
     {page==='Servers'&&<ServersPage servers={servers} activeId={servers.find(s=>s.status==='Online')?.id} server={server} onSelect={selectServer} onToggleFavorite={toggleFavorite} onDelete={deleteServer} create={()=>setShowCreate(true)} tab={tab} setTab={changeTab} act={act} notify={notify} progress={progress} stats={stats} consoleText={consoleText} setConsoleText={setConsoleText} openRam={()=>setRamOpen(true)} setPage={go}/>}
     {page==='Modrinth'&&<><ServerContext servers={servers} selected={server?.id} onSelect={selectServer} onBack={()=>go('Servers')}/><ModrinthStudio server={server} notify={notify} act={act}/></>}
     {page==='Backup & Restore'&&<><ServerContext servers={servers} selected={server?.id} onSelect={selectServer} onBack={()=>go('Servers')}/><BackupsPage server={server} act={act} notify={notify}/></>}
-    {page==='Settings'&&<SettingsPage profile={profile} setProfile={v=>{setProfile(v);localStorage.setItem('yeek-user',v)}} reduceMotion={reduceMotion} setReduceMotion={setReduceMotion} betaUpdates={betaUpdates} onBetaUpdatesChange={updateBetaPreference} update={update} onCheckUpdate={()=>void window.yeekAPI.checkForUpdate()} onDownloadUpdate={()=>void window.yeekAPI.downloadUpdate()} onInstallUpdate={installUpdate}/>}
+    {page==='Settings'&&<SettingsPage profile={profile} setProfile={v=>{setProfile(v);localStorage.setItem('yeek-user',v)}} reduceMotion={reduceMotion} setReduceMotion={setReduceMotion} betaUpdates={betaUpdates} onBetaUpdatesChange={updateBetaPreference} update={update} onCheckUpdate={()=>void checkForUpdates()} onDownloadUpdate={()=>void window.yeekAPI.downloadUpdate()} onInstallUpdate={installUpdate}/>}
     {page==='About'&&<AboutPage version={appVersion}/>}
    </div>
   </main>
