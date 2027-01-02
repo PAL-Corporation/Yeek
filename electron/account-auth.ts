@@ -14,7 +14,7 @@ type AccountSnapshot = {
   message?: string
 }
 type StoredSession = { token: string; expiresAt: number; user?: AccountUser }
-type ApiResponse = { ok?: boolean; error?: string; session_token?: string; expires_at?: number; user?: AccountUser; entitlement?: { plan_name?: string; server_slot_limit?: number | null }; servers?: { registered?: number; limit?: number | null } }
+type ApiResponse = { ok?: boolean; error?: string; nonce?: string; session_token?: string; expires_at?: number; user?: AccountUser; entitlement?: { plan_name?: string; server_slot_limit?: number | null }; servers?: { registered?: number; limit?: number | null } }
 
 const API_BASE_URL = (process.env.YEEK_API_BASE_URL || 'https://api.yeek.in').replace(/\/+$/, '')
 const GOOGLE_DESKTOP_CLIENT_ID = '702240677730-6fpu93f1bunbk51ju5ljo2728qp73cq1.apps.googleusercontent.com'
@@ -64,7 +64,8 @@ async function loadSession(): Promise<void> {
   }
 }
 async function persistSession(): Promise<void> {
-  if (!session || !safeStorage.isEncryptionAvailable()) return
+  if (!session) return
+  if (!safeStorage.isEncryptionAvailable()) throw new Error('Secure account storage is unavailable on this device.')
   const encrypted = safeStorage.encryptString(JSON.stringify(session))
   await fs.writeFile(sessionFile, encrypted, { mode: 0o600 })
 }
@@ -148,8 +149,7 @@ async function signIn(): Promise<AccountSnapshot> {
   if (signInInProgress) return signInInProgress
   signInInProgress = (async () => {
     const challenge = await requestJson('/auth/desktop/challenge', { method: 'POST', body: '{}' })
-    const nonce = typeof (challenge as unknown as { nonce?: string }).nonce === 'string'
-      ? (challenge as unknown as { nonce: string }).nonce : ''
+    const nonce = typeof challenge.nonce === 'string' ? challenge.nonce : ''
     if (!/^[0-9a-f]{64}$/i.test(nonce)) throw new Error('The Yeek account service returned an invalid sign-in challenge.')
     const state = randomBase64Url()
     const verifier = randomBase64Url(48)
@@ -165,10 +165,11 @@ async function signIn(): Promise<AccountSnapshot> {
       auth.searchParams.set('code_challenge', pkceChallenge(verifier))
       auth.searchParams.set('code_challenge_method', 'S256')
       await shell.openExternal(auth.toString())
-      const code = await Promise.race([
-        listener.wait,
-        new Promise<never>((_, reject) => setTimeout(() => reject(new Error('Google sign-in timed out. Please try again.')), 180000))
-      ])
+      const code = await new Promise<string>((resolve, reject) => {
+        const timer = setTimeout(() => reject(new Error('Google sign-in timed out. Please try again.')), 180000)
+        timer.unref()
+        listener.wait.then(value => { clearTimeout(timer); resolve(value) }, error => { clearTimeout(timer); reject(error) })
+      })
       const tokenResponse = await fetch('https://oauth2.googleapis.com/token', {
         method: 'POST',
         headers: { 'Content-Type': 'application/x-www-form-urlencoded', 'Accept': 'application/json' },
@@ -192,6 +193,7 @@ async function signIn(): Promise<AccountSnapshot> {
       if (typeof exchanged.session_token !== 'string' || !/^[0-9a-f]{64}$/i.test(exchanged.session_token) || typeof exchanged.expires_at !== 'number') {
         throw new Error('The Yeek account service returned an invalid session.')
       }
+      if (!safeStorage.isEncryptionAvailable()) throw new Error('Secure account storage is unavailable on this device.')
       session = { token: exchanged.session_token, expiresAt: exchanged.expires_at, user: exchanged.user }
       await persistSession()
       return await accountSnapshot()
