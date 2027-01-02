@@ -1,5 +1,6 @@
 import { contextBridge, ipcRenderer, webUtils } from 'electron'
 contextBridge.exposeInMainWorld('yeekAPI', {
+ accountState:()=>ipcRenderer.invoke('account:state'),accountSignIn:()=>ipcRenderer.invoke('account:sign-in'),accountSignOut:()=>ipcRenderer.invoke('account:sign-out'),
  appVersion:()=>ipcRenderer.invoke('app:version'),updateState:()=>ipcRenderer.invoke('update:state'),setBetaUpdates:(enabled:boolean)=>ipcRenderer.invoke('update:set-beta',enabled),checkForUpdate:()=>ipcRenderer.invoke('update:check'),downloadUpdate:()=>ipcRenderer.invoke('update:download'),installUpdate:()=>ipcRenderer.invoke('update:install'),
  window:{minimize:()=>ipcRenderer.send('window:minimize'),toggleMaximize:()=>ipcRenderer.send('window:toggle-maximize'),close:()=>ipcRenderer.send('window:close')},
  listServers:()=>ipcRenderer.invoke('server:list'),versions:(sw:string)=>ipcRenderer.invoke('server:versions',sw),
