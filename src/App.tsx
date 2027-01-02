@@ -63,6 +63,10 @@ function App(){
  const [appVersion,setAppVersion]=useState('0.1.1'),[update,setUpdate]=useState<UpdateState>({status:'checking',currentVersion:'0.1.1'})
  const [betaUpdates,setBetaUpdates]=useState(()=>localStorage.getItem('yeek-beta-updates')==='true')
  const [reduceMotion,setReduceMotion]=useState(()=>localStorage.getItem('yeek-reduce-motion')==='true')
+  const [account,setAccount]=useState<AccountState>({status:'loading'}),[accountBusy,setAccountBusy]=useState(false)
+  useEffect(()=>{let active=true;void window.yeekAPI.accountState().then((value:AccountState)=>{if(active)setAccount(value)}).catch((error:unknown)=>{if(active)setAccount({status:'error',message:error instanceof Error?error.message:String(error)})});return()=>{active=false}},[])
+  const accountAction=async(kind:'sign-in'|'sign-out')=>{setAccountBusy(true);try{const next=kind==='sign-in'?await window.yeekAPI.accountSignIn():await window.yeekAPI.accountSignOut();setAccount(next as AccountState)}catch(error){setAccount({status:'error',message:error instanceof Error?error.message:String(error)})}finally{setAccountBusy(false)}}
+
  useEffect(()=>{document.documentElement.dataset.motion=reduceMotion?'reduced':'system';localStorage.setItem('yeek-reduce-motion',String(reduceMotion))},[reduceMotion])
  useEffect(()=>{const visibility=()=>{document.documentElement.dataset.visibility=document.hidden?'hidden':'visible'};visibility();document.addEventListener('visibilitychange',visibility);return()=>document.removeEventListener('visibilitychange',visibility)},[])
  const notifiedUpdate=useRef('')
@@ -156,7 +160,7 @@ function App(){
     {page==='Workspace'&&server&&<ServerDetails server={server} anotherRunning={Boolean(servers.find(s=>s.status==='Online'&&s.id!==server.id))} activeServer={servers.find(s=>s.status==='Online'&&s.id!==server.id)} tab={tab} setTab={changeTab} act={act} notify={notify} progress={progress} stats={stats} consoleText={consoleText} setConsoleText={setConsoleText} openRam={()=>setRamOpen(true)} setPage={go} onToggleFavorite={toggleFavorite} onDelete={deleteServer} onBack={()=>go('Servers')} onOpenServer={selectServer}/>}
     {page==='Modrinth'&&<><ServerContext servers={servers} selected={server?.id} onSelect={selectModrinthTarget} onBack={()=>go(modrinthReturnPage)} backLabel={modrinthReturnPage==='Workspace'?'Back to server':modrinthReturnPage==='Servers'?'Server library':'Back to Home'}/><ModrinthStudio server={server} notify={notify} act={act}/></>}
     {page==='Backups'&&<BackupsWorkspace servers={servers} initialTarget={selectedId} act={act} notify={notify}/>}
-    {page==='Settings'&&<SettingsPage key={profile} profile={profile} setProfile={renameProfile} reduceMotion={reduceMotion} setReduceMotion={setReduceMotion} betaUpdates={betaUpdates} onBetaUpdatesChange={updateBetaPreference} update={update} onCheckUpdate={()=>void checkForUpdates()} onDownloadUpdate={()=>void window.yeekAPI.downloadUpdate()} onInstallUpdate={installUpdate}/>}
+    {page==='Settings'&&<SettingsPage key={profile} profile={profile} setProfile={renameProfile} account={account} accountBusy={accountBusy} onAccountSignIn={()=>void accountAction('sign-in')} onAccountSignOut={()=>void accountAction('sign-out')} onAccountRefresh={()=>{void window.yeekAPI.accountState().then((value:AccountState)=>setAccount(value)).catch((error:unknown)=>setAccount({status:'error',message:error instanceof Error?error.message:String(error)}))}} reduceMotion={reduceMotion} setReduceMotion={setReduceMotion} betaUpdates={betaUpdates} onBetaUpdatesChange={updateBetaPreference} update={update} onCheckUpdate={()=>void checkForUpdates()} onDownloadUpdate={()=>void window.yeekAPI.downloadUpdate()} onInstallUpdate={installUpdate}/>}
     {page==='About'&&<AboutPage version={appVersion}/>}
     </>}
    </div>
