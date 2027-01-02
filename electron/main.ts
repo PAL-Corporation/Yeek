@@ -2,6 +2,7 @@ import { app, BrowserWindow, dialog, ipcMain, screen, shell } from 'electron'
 import { join } from 'node:path'
 import { autoUpdater } from 'electron-updater'
 import { registerYeekService } from './yeek-service'
+import { registerAccountAuth } from './account-auth'
 import { configureUpdateChannel, stableReleaseUnavailableMessage } from './update-channel'
 app.setAppUserModelId('dev.yeek.launcher')
 let mainWindow: BrowserWindow | null = null
@@ -88,6 +89,7 @@ if (!instanceLock) app.quit()
 app.on('second-instance', () => { if (mainWindow) { if (mainWindow.isMinimized()) mainWindow.restore(); mainWindow.focus() } })
 if (instanceLock) app.whenReady().then(async () => {
   registerUpdater()
+  registerAccountAuth()
   ipcMain.on('window:minimize', () => mainWindow?.minimize())
   ipcMain.on('window:toggle-maximize', () => { if (!mainWindow) return; mainWindow.isMaximized() ? mainWindow.unmaximize() : mainWindow.maximize() })
   ipcMain.on('window:close', () => mainWindow?.close())
